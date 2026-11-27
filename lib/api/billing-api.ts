@@ -130,6 +130,8 @@ export interface AdminCatalogue {
 }
 
 export interface BillingOverview {
+  /** what Eazotel's own test accounts paid: never part of revenue above */
+  test?: { accounts: number; revenue: { allTimePaise: number; thisMonthPaise: number; paymentsThisMonth: number } };
   revenue: {
     thisMonthPaise: number;
     lastMonthPaise: number;
@@ -187,6 +189,8 @@ export interface PaymentQuery {
   status?: PaymentStatus;
   ndid?: string;
   source?: "gian-new" | "gian";
+  /** live = real hotels (default); test = Eazotel's own test accounts */
+  kind?: "live" | "test";
   /** YYYY-MM-DD, India time */
   from?: string;
   to?: string;
@@ -202,7 +206,7 @@ export class BillingApi {
 
   payments(query: PaymentQuery): Promise<{ items: Payment[]; total: number }> {
     const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) });
-    for (const key of ["status", "ndid", "source", "from", "to"] as const) {
+    for (const key of ["status", "ndid", "source", "kind", "from", "to"] as const) {
       const value = query[key];
       if (value) params.set(key, value);
     }

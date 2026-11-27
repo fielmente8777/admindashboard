@@ -20,7 +20,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -32,12 +31,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   clientsApi,
+  type ClientContacts,
   type ClientNotifications,
   type LeadSource,
   type PropertyAlerts,
   type SourceAlerts,
 } from "@/lib/api/clients-api";
 import { useAuthStore } from "@/stores/auth-store";
+
+import { ContactInput, normalizeContact } from "./contact-input";
 
 const SOURCES: {
   id: LeadSource;
@@ -146,12 +148,14 @@ function PropertyAlertsForm({
   data,
   property,
   canEdit,
+  contacts,
 }: {
   ndid: string;
   hotelName: string | null;
   data: ClientNotifications;
   property: PropertyAlerts;
   canEdit: boolean;
+  contacts: ClientContacts | undefined;
 }) {
   const queryClient = useQueryClient();
   const initial = useMemo(() => toDraft(property), [property]);
@@ -285,31 +289,33 @@ function PropertyAlertsForm({
                       <FieldLabel htmlFor={`${property.hid}-${id}-emails`}>
                         Extra emails
                       </FieldLabel>
-                      <Input
+                      <ContactInput
                         id={`${property.hid}-${id}-emails`}
-                        value={row.emails}
-                        onChange={(e) => set(id, { emails: e.target.value })}
-                        placeholder="sales@hotel.com, owner@hotel.com"
+                        kind="email"
+                        value={split(row.emails)}
+                        onChange={(list) => set(id, { emails: list.join(", ") })}
+                        suggestions={(contacts?.emails ?? []).filter((s) => s.value !== data.hotelEmail?.toLowerCase())}
+                        placeholder="Click to pick, or type an email"
                         disabled={!canEdit}
-                        aria-invalid={split(row.emails).some(
-                          (e) => !EMAIL.test(e),
-                        )}
                       />
                       <FieldDescription>
-                        Besides {data.hotelEmail ?? "the hotel email"}. Separate
-                        with commas.
+                        Besides {data.hotelEmail ?? "the hotel email"}. Pick
+                        from the list or type any address.
                       </FieldDescription>
                     </Field>
                     <Field>
                       <FieldLabel htmlFor={`${property.hid}-${id}-phones`}>
                         Extra WhatsApp numbers
                       </FieldLabel>
-                      <Input
+                      <ContactInput
                         id={`${property.hid}-${id}-phones`}
-                        value={row.phones}
-                        onChange={(e) => set(id, { phones: e.target.value })}
-                        placeholder="+91 98765 43210"
-                        inputMode="tel"
+                        kind="phone"
+                        value={split(row.phones)}
+                        onChange={(list) => set(id, { phones: list.join(", ") })}
+                        suggestions={(contacts?.phones ?? []).filter(
+                          (s) => !data.hotelPhone || digits(s.value) !== normalizeContact("phone", data.hotelPhone)?.slice(1),
+                        )}
+                        placeholder="Click to pick, or type +91 98765 43210"
                         disabled={!canEdit}
                       />
                       <FieldDescription>
@@ -381,6 +387,11 @@ export function LeadAlertsCard({
     queryFn: () => clientsApi.getNotifications(ndid),
   });
   const [chosen, setChosen] = useState<string | null>(null);
+  const contacts = useQuery({
+    queryKey: ["clients", "contacts", ndid],
+    queryFn: () => clientsApi.getContacts(ndid),
+    staleTime: 60_000,
+  });
 
   const properties = alerts.data?.properties ?? [];
   const property =
@@ -460,6 +471,7 @@ export function LeadAlertsCard({
               data={alerts.data}
               property={property}
               canEdit={canEdit}
+              contacts={contacts.data}
             />
           </>
         )}
