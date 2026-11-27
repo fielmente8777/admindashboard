@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { CalendarClock, ChevronLeft, ChevronRight, IndianRupee, RefreshCw, Repeat, Sparkles, Users } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, FlaskConical, IndianRupee, RefreshCw, Repeat, Sparkles, Users } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
@@ -71,7 +71,10 @@ export function BillingOverviewPage() {
 
   return (
     <>
-      <PageHeader title="Billing" description="Revenue, paying hotels and every payment made for Eazotel plans." />
+      <PageHeader
+        title="Billing"
+        description="Revenue, paying hotels and every payment made for Eazotel plans. Test accounts are never counted."
+      />
       <BillingNav />
       {overview.isError ? (
         <LoadFailed error={overview.error} onRetry={() => void overview.refetch()} />
@@ -118,6 +121,14 @@ export function BillingOverviewPage() {
                   Paid payments incl. GST, India time.{" "}
                   {overview.data && `All time: ${rupeesFromPaise(overview.data.revenue.allTimePaise)}.`}
                 </CardDescription>
+                {overview.data?.test && overview.data.test.revenue.allTimePaise > 0 && (
+                  <p className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-md bg-amber-500/10 px-2 py-1 text-xs text-amber-800 dark:text-amber-300">
+                    <FlaskConical className="size-3.5" aria-hidden />
+                    Not counted: {rupeesFromPaise(overview.data.test.revenue.allTimePaise)} paid by{" "}
+                    {overview.data.test.accounts} test account{overview.data.test.accounts === 1 ? "" : "s"} (see Test
+                    below).
+                  </p>
+                )}
               </CardHeader>
               <CardContent>
                 {overview.data ? <RevenueChart months={overview.data.revenue.byMonth} /> : <Skeleton className="h-48" />}
@@ -164,7 +175,8 @@ function PlanMix({ rows }: { rows: { planCode: string; count: number }[] }) {
 
 /** Every payment, newest first; also used on a client's page with `ndid`. */
 export function PaymentsTable({ ndid, title = "Payments" }: { ndid?: string; title?: string }) {
-  const [query, setQuery] = useState<PaymentQuery>({ page: 1, pageSize: PAGE_SIZE, ndid });
+  const [query, setQuery] = useState<PaymentQuery>({ page: 1, pageSize: PAGE_SIZE, ndid, ...(ndid ? {} : { kind: "live" }) });
+  const testMode = query.kind === "test";
   const payments = useQuery({
     queryKey: ["billing", "payments", query],
     queryFn: () => billingApi.payments(query),
@@ -177,10 +189,42 @@ export function PaymentsTable({ ndid, title = "Payments" }: { ndid?: string; tit
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <div>
-          <CardTitle>{title}</CardTitle>
-          <CardDescription>{payments.data ? `${payments.data.total} in total` : " "}</CardDescription>
+          <CardTitle className="flex items-center gap-2">
+            {testMode ? "Test payments" : title}
+            {testMode && (
+              <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300">
+                Not revenue
+              </Badge>
+            )}
+          </CardTitle>
+          <CardDescription>
+            {payments.data
+              ? testMode
+                ? `${payments.data.total} from Eazotel's own test accounts (owner logs in with an Eazotel email). Never counted in revenue.`
+                : `${payments.data.total} in total${ndid ? "" : ", test accounts left out"}`
+              : " "}
+          </CardDescription>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!ndid && (
+            <div role="tablist" aria-label="Live or test payments" className="flex rounded-lg bg-muted p-0.5 text-sm">
+              {(["live", "test"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={query.kind === k}
+                  onClick={() => set({ kind: k })}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition ${
+                    query.kind === k ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {k === "test" && <FlaskConical className="size-3.5" aria-hidden />}
+                  {k === "live" ? "Live" : "Test"}
+                </button>
+              ))}
+            </div>
+          )}
           <Select items={STATUS_ITEMS} value={query.status ?? "all"} onValueChange={(v) => set({ status: v === "all" || !v ? undefined : (v as PaymentQuery["status"]) })}>
             <SelectTrigger className="w-40" aria-label="Status">
               <SelectValue />
@@ -237,7 +281,7 @@ export function PaymentsTable({ ndid, title = "Payments" }: { ndid?: string; tit
               </TableHeader>
               <TableBody>
                 {payments.data.items.map((p) => (
-                  <TableRow key={p.id}>
+                  <TableRow key={p.id} className={testMode ? "bg-amber-500/[0.03]" : undefined}>
                     <TableCell className="whitespace-nowrap">{formatDateTime(p.paidAt ?? p.createdAt)}</TableCell>
                     {!ndid && (
                       <TableCell>

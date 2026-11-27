@@ -2,9 +2,9 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
-import { LoaderCircle, PhoneOff, Search } from "lucide-react";
+import { BellRing, LoaderCircle, PhoneOff } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useCallback, useState } from "react";
 
 import { useCan } from "@/components/billing/billing-nav";
 import {
@@ -14,7 +14,6 @@ import {
 } from "@/components/layout/page-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -28,6 +27,7 @@ import { formatDay } from "@/lib/api/subscriptions-api";
 import { useAuthStore } from "@/stores/auth-store";
 
 import { BulkActionBar } from "./bulk-actions";
+import { ClientSearchBox } from "./client-search-box";
 
 type View = "clients" | "test" | "trash";
 
@@ -37,8 +37,8 @@ export function ClientsPage() {
   const allProperties = useAuthStore((state) => state.user?.allProperties);
   const canTrash = useCan("clients.trash");
   const [view, setView] = useState<View>("clients");
-  const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
+  const applySearch = useCallback((term: string) => setSearch(term), []);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const clients = useInfiniteQuery({
@@ -54,11 +54,6 @@ export function ClientsPage() {
     queryFn: () => clientBulkApi.trash(),
     enabled: view === "trash" && canTrash,
   });
-
-  function applySearch(event: FormEvent) {
-    event.preventDefault();
-    setSearch(input.trim());
-  }
 
   function switchView(next: View) {
     setView(next);
@@ -93,10 +88,16 @@ export function ClientsPage() {
             : "The hotels with properties assigned to you. Ask a super admin for more."
         }
         action={
-          <Button variant="outline" render={<Link href="/clients/missing-numbers" />} nativeButton={false}>
-            <PhoneOff aria-hidden />
-            Missing WhatsApp numbers
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" render={<Link href="/clients/setup" />} nativeButton={false}>
+              <BellRing aria-hidden />
+              Reports &amp; alerts setup
+            </Button>
+            <Button variant="outline" render={<Link href="/clients/missing-numbers" />} nativeButton={false}>
+              <PhoneOff aria-hidden />
+              Missing WhatsApp numbers
+            </Button>
+          </div>
         }
       />
 
@@ -128,18 +129,12 @@ export function ClientsPage() {
       )}
 
       {view !== "trash" && (
-        <form onSubmit={applySearch} className="mb-4 flex max-w-md gap-2">
-          <Input
-            type="search"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder="Hotel name, domain, login email or ndid"
-            aria-label="Search clients"
-          />
-          <Button type="submit" variant="outline" size="icon" aria-label="Search">
-            <Search aria-hidden />
-          </Button>
-        </form>
+        <ClientSearchBox
+          key={view}
+          kind={view === "test" ? "test" : "clients"}
+          onSearch={applySearch}
+          placeholder="Search hotels: name, domain, login email or ndid"
+        />
       )}
 
       {view === "trash" && (
