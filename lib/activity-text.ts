@@ -70,6 +70,16 @@ function formatValue(value: unknown): string {
 }
 
 /** One sentence saying what happened. */
+/** Trade Directory bulk actions, as a verb */
+const BULK_TEXT: Record<string, string> = {
+  approve: "Approved",
+  review: "Marked for review",
+  hide: "Hid from clients",
+  show: "Showed to clients",
+  restore: "Restored (client-hidden)",
+  delete: "Deleted",
+};
+
 export function describeAction(entry: AuditEntry): string {
   const target = entry.targetEmail ?? "someone";
   switch (entry.action) {
@@ -202,6 +212,32 @@ export function describeAction(entry: AuditEntry): string {
       return `Recorded an OpenAI top-up of $${Number(entry.details?.amountUsd ?? 0).toFixed(2)}`;
     case "credits.openai_topup_edited":
       return "Corrected an OpenAI top-up";
+    case "trade_directory.partner_added":
+      return `Added a Trade Directory contact (${String(entry.details?.result ?? "inserted")})`;
+    case "trade_directory.partner_edited":
+      return `Edited Trade Directory contact ${String(entry.details?.company ?? "")}`.trim();
+    case "trade_directory.partner_status_changed":
+      return `Set Trade Directory contact ${String(entry.details?.company ?? "")} to ${String(entry.changes?.status?.to ?? "")}`;
+    case "trade_directory.partner_deleted":
+      return entry.details?.count !== undefined
+        ? `Deleted ${Number(entry.details.count).toLocaleString("en-IN")} Trade Directory contacts`
+        : `Deleted Trade Directory contact ${String(entry.details?.company ?? "")}`.trim();
+    case "trade_directory.partner_merged":
+      return `Merged Trade Directory contact ${String(entry.details?.merged ?? "")} into ${String(entry.details?.into ?? "")}`;
+    case "trade_directory.partners_bulk_changed":
+      return `${BULK_TEXT[String(entry.details?.action ?? "")] ?? "Changed"} ${Number(entry.details?.count ?? 0).toLocaleString("en-IN")} Trade Directory contacts`;
+    case "trade_directory.partners_exported":
+      return `Exported ${Number(entry.details?.count ?? 0).toLocaleString("en-IN")} Trade Directory contacts`;
+    case "trade_directory.category_added":
+      return `Added the Trade Directory category ${String(entry.details?.label ?? entry.targetId ?? "")}`;
+    case "trade_directory.category_edited":
+      return `Edited the Trade Directory category ${String(entry.details?.label ?? entry.targetId ?? "")}`;
+    case "trade_directory.import_started":
+      return `Started a Trade Directory ${String(entry.details?.kind ?? "")} import ${String(entry.details?.fileName ?? entry.details?.url ?? "")}`.trim();
+    case "trade_directory.access_decided":
+      return `Trade Directory access for ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}: ${String(entry.changes?.access?.to ?? "")}`;
+    case "trade_directory.outreach_cancelled":
+      return `Stopped a Trade Directory campaign of ${String(entry.targetId ?? "a client")}`;
   }
 }
 

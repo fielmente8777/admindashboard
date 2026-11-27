@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BookUser,
   Building2,
   ClipboardList,
   CreditCard,
@@ -9,8 +10,8 @@ import {
   Megaphone,
   Receipt,
   Sparkles,
-  Users,
   type LucideIcon,
+  Users,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -75,6 +76,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Meta pages",
     icon: Megaphone,
     permission: "meta_pages.manage",
+  },
+  {
+    href: "/trade-directory",
+    label: "Trade Directory",
+    icon: BookUser,
+    permission: "trade_directory.manage",
   },
   { href: "/team", label: "Team", icon: Users, permission: "team.manage" },
   {

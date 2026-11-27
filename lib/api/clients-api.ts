@@ -22,6 +22,83 @@ export interface ClientSummary {
   properties: ClientProperty[];
 }
 
+/** Where a suggested address comes from: shown as a small tag. */
+export type ContactSource = "hotel" | "owner" | "team" | "alerts" | "report";
+
+export interface ContactSuggestion {
+  /** "reservas@hotel.com" or "+919876543210" */
+  value: string;
+  /** "Hotel email", "Riya (team)" */
+  label: string;
+  source: ContactSource;
+}
+
+export interface ClientContacts {
+  hotelName: string | null;
+  emails: ContactSuggestion[];
+  phones: ContactSuggestion[];
+}
+
+export interface PropertyReportSettings {
+  hid: string;
+  name: string | null;
+  /** false: never saved, gian's defaults apply */
+  saved: boolean;
+  monthly: boolean;
+  /** null = the defaults (defaultEmails) */
+  emails: string[] | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface ClientReportSettings {
+  defaultEmails: string[];
+  properties: PropertyReportSettings[];
+}
+
+export type SetupIssue =
+  | "report_off"
+  | "report_no_recipient"
+  | "whatsapp_no_number"
+  | "whatsapp_off"
+  | "alerts_not_saved";
+
+export interface PropertySetup {
+  hid: string;
+  name: string | null;
+  report: PropertyReportSettings & {
+    sendsTo: string[];
+    /** next month's report will be emailed: active subscription, on, someone to send to */
+    willSend: boolean;
+  };
+  alerts: PropertyAlerts;
+  /** the hotel phone plus every extra number, "+digits" */
+  whatsappNumbers: string[];
+  whatsappSourcesOn: number;
+  issues: SetupIssue[];
+}
+
+/** only active ones (trials count) get the monthly report */
+export type SubscriptionStatus = "active" | "ended" | "stopped" | "none";
+export type SetupStatusFilter = "all" | "active" | "inactive" | "test";
+
+export interface ClientSetup {
+  ndid: string;
+  subscription: { status: SubscriptionStatus; endDate: string | null; planName: string | null };
+  test: boolean;
+  hotelName: string | null;
+  hotelEmail: string | null;
+  hotelPhone: string | null;
+  ownerEmail: string | null;
+  properties: PropertySetup[];
+}
+
+export interface ClientSetupPage {
+  items: ClientSetup[];
+  nextCursor: string | null;
+  scanned: number;
+}
+
 export interface ClientPage {
   items: ClientSummary[];
   nextCursor: string | null;
@@ -224,6 +301,47 @@ export class ClientsApi {
   getNotifications(ndid: string): Promise<ClientNotifications> {
     return this.client.get<ClientNotifications>(
       `/admin/clients/${encodeURIComponent(ndid)}/notifications`,
+    );
+  }
+
+  /** Every client's report email and WhatsApp alerts, a page at a time. */
+  setup(query: {
+    after?: string;
+    search?: string;
+    onlyIssues?: boolean;
+    limit?: number;
+    status?: SetupStatusFilter;
+  }): Promise<ClientSetupPage> {
+    const params = new URLSearchParams();
+    if (query.status && query.status !== "all") params.set("status", query.status);
+    if (query.after) params.set("after", query.after);
+    if (query.search) params.set("search", query.search);
+    if (query.onlyIssues) params.set("onlyIssues", "true");
+    if (query.limit) params.set("limit", String(query.limit));
+    return this.client.get<ClientSetupPage>(`/admin/clients/setup?${params}`);
+  }
+
+  /** The client's own emails and WhatsApp numbers, to suggest while typing recipients. */
+  getContacts(ndid: string): Promise<ClientContacts> {
+    return this.client.get<ClientContacts>(`/admin/clients/${encodeURIComponent(ndid)}/contacts`);
+  }
+
+  /** Each property's monthly dashboard report email. */
+  getReportSettings(ndid: string): Promise<ClientReportSettings> {
+    return this.client.get<ClientReportSettings>(
+      `/admin/clients/${encodeURIComponent(ndid)}/report-settings`,
+    );
+  }
+
+  /** Saves one property's monthly report email. Empty emails = the defaults. Needs clients.edit. */
+  saveReportSettings(
+    ndid: string,
+    hid: string,
+    body: { monthly: boolean; emails: string[] },
+  ): Promise<ClientReportSettings> {
+    return this.client.put<ClientReportSettings>(
+      `/admin/clients/${encodeURIComponent(ndid)}/report-settings/${encodeURIComponent(hid)}`,
+      body,
     );
   }
 
