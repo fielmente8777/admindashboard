@@ -238,6 +238,14 @@ export function describeAction(entry: AuditEntry): string {
       return `Trade Directory access for ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}: ${String(entry.changes?.access?.to ?? "")}`;
     case "trade_directory.outreach_cancelled":
       return `Stopped a Trade Directory campaign of ${String(entry.targetId ?? "a client")}`;
+    case "email_checks.settings_changed": {
+      const switched = entry.changes?.enabled?.to;
+      return switched === true
+        ? "Turned the paid mailbox check on"
+        : switched === false
+          ? "Turned the paid mailbox check off"
+          : "Changed the mailbox check daily limits";
+    }
   }
 }
 

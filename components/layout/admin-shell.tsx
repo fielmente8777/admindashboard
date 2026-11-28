@@ -7,6 +7,7 @@ import {
   CreditCard,
   LayoutDashboard,
   LogOut,
+  MailCheck,
   Megaphone,
   Receipt,
   Sparkles,
@@ -76,6 +77,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Meta pages",
     icon: Megaphone,
     permission: "meta_pages.manage",
+  },
+  {
+    href: "/email-checks",
+    label: "Email checks",
+    icon: MailCheck,
+    permission: "email_checks.manage",
   },
   {
     href: "/trade-directory",
