@@ -45,6 +45,11 @@ export const ADVANCED_PERMISSIONS = [
     label: "Move clients to the trash",
     hint: "Hide clients and pause their time (nothing deleted), and restore them",
   },
+  {
+    id: "email_checks.manage",
+    label: "Paid mailbox check",
+    hint: "Switch Amazon's mailbox check (US$0.01 an address) on or off and set its daily limits",
+  },
 ] as const;
 
 export type AdvancedPermission = (typeof ADVANCED_PERMISSIONS)[number]["id"];

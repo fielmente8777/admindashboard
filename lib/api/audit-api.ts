@@ -43,6 +43,7 @@ export const AUDIT_ACTIONS = [
   { id: "trade_directory.import_started", label: "Trade Directory import" },
   { id: "trade_directory.access_decided", label: "Trade Directory access decided" },
   { id: "trade_directory.outreach_cancelled", label: "Trade outreach stopped" },
+  { id: "email_checks.settings_changed", label: "Mailbox check settings changed" },
   { id: "login.success", label: "Signed in" },
   { id: "login.denied", label: "Sign-in refused" },
   { id: "login.code_sent", label: "Sign-in code sent" },
