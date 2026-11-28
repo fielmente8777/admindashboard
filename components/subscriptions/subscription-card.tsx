@@ -23,6 +23,7 @@ import {
 } from "@/lib/api/subscriptions-api";
 
 import { DaysLeft } from "./days-left";
+import { RenewalHistory } from "./renewal-history";
 import { StateBadge } from "./state-badge";
 import {
   useCanManageSubscriptions,
@@ -137,7 +138,7 @@ export function SubscriptionCard({ ndid }: { ndid: string }) {
               ? `${s.plan.name}${s.plan.price ? ` · ₹${s.plan.price}/month` : ""}`
               : "-"}
           </Line>
-          <Line label="Started">{formatDay(s.startDate)}</Line>
+          <Line label="First started">{formatDay(s.startDate)}</Line>
           <Line label="Ends">
             <span className="flex items-center gap-1.5">
               <CalendarClock
@@ -186,6 +187,7 @@ export function SubscriptionCard({ ndid }: { ndid: string }) {
             until it is renewed.
           </p>
         )}
+        <RenewalHistory ndid={ndid} startDate={s.startDate} />
       </CardContent>
       {actions.dialogs}
     </Card>

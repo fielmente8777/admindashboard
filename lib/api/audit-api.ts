@@ -8,6 +8,7 @@ export const AUDIT_ACTIONS = [
   { id: "client.updated", label: "Client edited" },
   { id: "client.account_opened", label: "Client account opened" },
   { id: "client.deleted", label: "Client deleted" },
+  { id: "client.archive_purged", label: "Client archive deleted" },
   { id: "client.service_changed", label: "Client service switched" },
   { id: "client.notifications_changed", label: "Lead alerts changed" },
   { id: "client.team_phone_changed", label: "Team number changed" },
@@ -73,6 +74,44 @@ export interface AuditFilters {
   email?: string;
 }
 
+export interface AuditClientProperty {
+  hid: string;
+  name: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+}
+
+/**
+ * The client a line is about, looked up when the line is opened.
+ * live = exists today; deleted = found in the deletion archive; unknown = only what the line recorded.
+ */
+export interface AuditClient {
+  ndid: string;
+  status: "live" | "deleted" | "unknown";
+  hotelName: string | null;
+  hotelEmail: string | null;
+  properties: AuditClientProperty[];
+  deletion: {
+    deletionId: string | null;
+    deletedAt: string | null;
+    by: string | null;
+    reason: string | null;
+    /** records removed from the live collections and copied to the archive */
+    total: number;
+    /** copies still kept in the archive (deleted_client_records); 0 once deleted for good */
+    archived: number;
+    archivePurgedAt: string | null;
+    archivePurgedBy: string | null;
+  } | null;
+}
+
+export interface AuditDetail {
+  entry: AuditEntry;
+  /** null when the line isn't about a client (staff, sign-ins, settings) */
+  client: AuditClient | null;
+}
+
 /** gian-new's /api/v1/admin/audit-log endpoint. Super admins only. */
 export class AuditApi {
   constructor(private readonly client: ApiClient) {}
@@ -89,6 +128,11 @@ export class AuditApi {
     if (before) query.set("before", before);
     if (limit) query.set("limit", String(limit));
     return this.client.get<AuditPage>(`/admin/audit-log?${query}`);
+  }
+
+  /** One line with the client behind it: ndid, properties (hids), deletion. */
+  get(id: string): Promise<AuditDetail> {
+    return this.client.get<AuditDetail>(`/admin/audit-log/${encodeURIComponent(id)}`);
   }
 }
 

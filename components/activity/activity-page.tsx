@@ -1,9 +1,10 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { LoaderCircle, Search } from "lucide-react";
+import { ChevronRight, LoaderCircle, Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { ActivityDetailDialog } from "@/components/activity/activity-detail-dialog";
 import {
   LoadFailed,
   NoAccess,
@@ -32,6 +33,7 @@ import {
   AUDIT_ACTIONS,
   auditApi,
   type AuditAction,
+  type AuditEntry,
   type AuditFilters,
 } from "@/lib/api/audit-api";
 import { formatDateTime } from "@/lib/format";
@@ -49,6 +51,8 @@ export function ActivityPage() {
   );
   const [filters, setFilters] = useState<AuditFilters>({});
   const [email, setEmail] = useState("");
+  // the line whose details popup is open
+  const [opened, setOpened] = useState<AuditEntry | null>(null);
 
   const activity = useInfiniteQuery({
     queryKey: ["activity", "list", filters],
@@ -146,11 +150,18 @@ export function ActivityPage() {
                 <TableHead>Who</TableHead>
                 <TableHead>What</TableHead>
                 <TableHead>IP address</TableHead>
+                <TableHead>
+                  <span className="sr-only">Details</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {entries.map((entry) => (
-                <TableRow key={entry.id}>
+                <TableRow
+                  key={entry.id}
+                  className="cursor-pointer"
+                  onClick={() => setOpened(entry)}
+                >
                   <TableCell className="align-top text-sm whitespace-nowrap">
                     <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
                   </TableCell>
@@ -171,12 +182,27 @@ export function ActivityPage() {
                   <TableCell className="align-top font-mono text-xs">
                     {entry.ip ?? "-"}
                   </TableCell>
+                  <TableCell className="w-0 text-right align-top">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setOpened(entry);
+                      }}
+                    >
+                      Details
+                      <ChevronRight data-icon="inline-end" aria-hidden />
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
       )}
+
+      <ActivityDetailDialog entry={opened} onClose={() => setOpened(null)} />
 
       {activity.hasNextPage && (
         <div className="mt-4 flex justify-center">

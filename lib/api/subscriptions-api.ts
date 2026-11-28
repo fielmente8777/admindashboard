@@ -84,6 +84,26 @@ export interface SubscriptionView {
 
 export type SubscriptionSort = "hotel" | "plan" | "endDate" | "state";
 
+/** One time the subscription got a new period. */
+export interface SubscriptionRenewal {
+  /** when it was renewed: the Renew click, or when the payment was applied */
+  at: string;
+  /** staff = the console's Renew button; payment = paid online / by invoice */
+  source: "staff" | "payment";
+  /** payment: new | renew | change | auto_renew */
+  kind: string | null;
+  /** staff email; null for a payment the hotel made itself */
+  by: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  /** the end date before a staff renewal */
+  previousEnd: string | null;
+  plan: string | null;
+  months: number | null;
+  note: string | null;
+  orderId: string | null;
+}
+
 export interface SubscriptionPage {
   items: (Subscription & { state: SubscriptionState })[];
   /** matching every filter */
@@ -141,6 +161,11 @@ export class SubscriptionsApi {
 
   get(ndid: string): Promise<SubscriptionView> {
     return this.client.get<SubscriptionView>(this.path(ndid));
+  }
+
+  /** When it was renewed and for which period: staff renewals and payments, newest first. */
+  renewals(ndid: string): Promise<{ items: SubscriptionRenewal[] }> {
+    return this.client.get<{ items: SubscriptionRenewal[] }>(`${this.path(ndid)}/renewals`);
   }
 
   /** `endApps`: also end every app now; resume gives them the new end. */

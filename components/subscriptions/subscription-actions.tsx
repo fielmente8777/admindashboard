@@ -76,6 +76,10 @@ export function useSubscriptionActions(
         queryKey: ["clients", "services", ndid],
       });
       void queryClient.invalidateQueries({ queryKey: ["activity"] });
+      // a renewal shows up in the card's renewal history at once
+      void queryClient.invalidateQueries({
+        queryKey: ["subscriptions", "renewals", ndid],
+      });
       const name = subscription.hotelName ?? "this client";
       const emailed = next.emailed
         ? ` ${next.emailed} waiting lead${next.emailed === 1 ? " was" : "s were"} emailed to the hotel.`
