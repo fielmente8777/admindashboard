@@ -160,6 +160,10 @@ export function describeAction(entry: AuditEntry): string {
       return `Deleted client ${String(entry.details?.hotelName ?? entry.targetId ?? "")} (${Number(entry.details?.records ?? 0).toLocaleString("en-IN")} records archived)${
         entry.details?.reason ? `: ${String(entry.details.reason)}` : ""
       }`;
+    case "client.archive_purged":
+      return `Deleted the archive of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")} for good (${Number(
+        entry.details?.records ?? 0,
+      ).toLocaleString("en-IN")} archived records)`;
     case "client.updated":
       return `Edited client ${String(entry.details?.hotelName ?? entry.targetId ?? "")}`.trim();
     case "meta_page.linked": {

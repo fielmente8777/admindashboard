@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Archive,
   BookUser,
   Building2,
   ClipboardList,
@@ -96,6 +97,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Activity",
     icon: ClipboardList,
     permission: "audit.view",
+  },
+  {
+    href: "/archive",
+    label: "Archive",
+    icon: Archive,
+    permission: "clients.delete",
   },
 ];
 
