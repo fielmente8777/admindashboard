@@ -2,14 +2,13 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, ExternalLink, LoaderCircle } from "lucide-react";
-import { useParams } from "next/navigation";
+import { CircleAlert, LoaderCircle } from "lucide-react";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useForm, type FieldNamesMarkedBoolean } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import { LoadFailed, TableLoading } from "@/components/layout/page-states";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -28,18 +27,21 @@ import {
   type TrashInfo,
 } from "@/lib/api/clients-api";
 import { formatDay } from "@/lib/api/subscriptions-api";
-import { formatDateTime } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
 
 import { BackLink } from "./back-link";
 import { DeleteClientCard } from "./delete-client-card";
-import { OpenAccountButton } from "./open-account-button";
 import { PaymentsTable } from "@/components/billing/billing-overview-page";
 import { useCan } from "@/components/billing/billing-nav";
 import { AppsCard } from "@/components/subscriptions/apps-card";
 import { SubscriptionCard } from "@/components/subscriptions/subscription-card";
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+import { ClientActivity } from "./client-activity";
+import { AccountCard, ClientHeader, ClientKpis, PropertiesGrid } from "./client-summary";
 import { LeadAlertsCard } from "./lead-alerts-card";
+import { ClientTeamCard } from "./team/client-team-card";
 import { ReportSettingsCard } from "./report-settings-card";
 import { TeamPhonesCard } from "./team-phones-card";
 import { ServicesCard } from "./services-card";
@@ -128,24 +130,6 @@ function changedFields(
     }
   }
   return changes;
-}
-
-function ReadOnly({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: React.ReactNode;
-  hint?: string;
-}) {
-  return (
-    <div>
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 text-sm">{value ?? "-"}</dd>
-      {hint && <dd className="text-xs text-muted-foreground">{hint}</dd>}
-    </div>
-  );
 }
 
 function ClientEditor({ client }: { client: Client }) {
@@ -341,8 +325,28 @@ function TrashBanner({ ndid, trash }: { ndid: string; trash: TrashInfo }) {
   );
 }
 
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "team", label: "Team" },
+  { id: "billing", label: "Plan & billing" },
+  { id: "alerts", label: "Alerts & reports" },
+  { id: "profile", label: "Profile" },
+  { id: "activity", label: "Activity" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+/**
+ * One client, top to bottom in the order staff need it: who it is and its state (header and
+ * five numbers), then one tab per job. The tab lives in the URL (?tab=team), so a link opens
+ * the right place and Back works.
+ */
 export function ClientPage() {
   const { ndid } = useParams<{ ndid: string }>();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const requested = searchParams.get("tab");
+  const tab: TabId = TABS.some((t) => t.id === requested) ? (requested as TabId) : "overview";
   const canSeeServices = useAuthStore((state) =>
     state.user?.permissions.includes("subscriptions.view"),
   );
@@ -350,6 +354,14 @@ export function ClientPage() {
     queryKey: ["clients", "one", ndid],
     queryFn: () => clientsApi.get(ndid),
   });
+
+  const openTab = (next: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "overview") params.delete("tab");
+    else params.set("tab", next);
+    const query = params.toString();
+    router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
+  };
 
   const back = <BackLink />;
 
@@ -381,76 +393,66 @@ export function ClientPage() {
     <>
       {back}
       {data.trash && <TrashBanner ndid={data.ndid} trash={data.trash} />}
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-brand-navy">
-            {data.hotelName ?? "Unnamed hotel"}
-          </h1>
-          {data.domain && (
-            <a
-              href={`https://${data.domain}`}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-1 inline-flex items-center gap-1 text-sm text-brand-orange hover:underline"
-            >
-              {data.domain}
-              <ExternalLink className="size-3.5" aria-hidden />
-            </a>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant={data.isVerified ? "secondary" : "outline"}>
-            {data.isVerified ? "Verified" : "Not verified"}
-          </Badge>
-          {data.owner?.isActive && (
-            <OpenAccountButton ndid={data.ndid} hotelName={data.hotelName} />
-          )}
-        </div>
-      </div>
+      <ClientHeader client={data} />
+      <ClientKpis client={data} onOpen={openTab} />
 
-      <Card className="mb-4">
-        <CardContent>
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <ReadOnly
-              label="Account holder"
-              value={
-                data.owner
-                  ? `${data.owner.name ?? ""} ${data.owner.email}`.trim()
-                  : "No account found"
-              }
-              hint={
-                data.owner && !data.owner.isActive
-                  ? "Account is turned off"
-                  : undefined
-              }
-            />
-            <ReadOnly label="Currency" value={data.currency} />
-            <ReadOnly
-              label="Onboarded"
-              value={data.onboardedAt ? formatDateTime(data.onboardedAt) : null}
-            />
-          </dl>
-          <p className="mt-4 text-xs text-muted-foreground">
-            The hotel name, domain and login email can&apos;t be changed here
-            yet; the plan is in Subscription below. ndid{" "}
-            <span className="font-mono">{data.ndid}</span>
+      <Tabs value={tab} onValueChange={(value) => openTab(String(value))} className="gap-5">
+        <div className="-mx-4 overflow-x-auto border-b px-4 md:-mx-6 md:px-6">
+          <TabsList variant="line" className="h-10">
+            {TABS.filter((t) => t.id !== "billing" || canSeeServices).map((t) => (
+              <TabsTrigger key={t.id} value={t.id} className="px-3">
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+
+        <TabsContent value="overview">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+            <div>
+              <AccountCard client={data} />
+              <PropertiesGrid client={data} />
+            </div>
+            <div>
+              {canSeeServices && <ServicesCard ndid={data.ndid} hotelName={data.hotelName} />}
+              <ClientActivity ndid={data.ndid} compact />
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="team">
+          <ClientTeamCard ndid={data.ndid} />
+          <TeamPhonesCard ndid={data.ndid} />
+        </TabsContent>
+
+        {canSeeServices && (
+          <TabsContent value="billing">
+            <SubscriptionCard ndid={data.ndid} />
+            <AppsCard ndid={data.ndid} />
+            <ClientPayments ndid={data.ndid} />
+          </TabsContent>
+        )}
+
+        <TabsContent value="alerts">
+          <LeadAlertsCard ndid={data.ndid} hotelName={data.hotelName} />
+          <ReportSettingsCard ndid={data.ndid} hotelName={data.hotelName} />
+        </TabsContent>
+
+        <TabsContent value="profile">
+          <p className="mb-4 text-xs text-muted-foreground">
+            The hotel name, domain and login email can&apos;t be changed here yet. Currency: {data.currency ?? "not set"}.
           </p>
-        </CardContent>
-      </Card>
+          <ClientEditor key={data.ndid} client={data} />
+          <div className="mt-8">
+            <h2 className="mb-3 text-sm font-semibold text-destructive">Danger zone</h2>
+            <DeleteClientCard ndid={data.ndid} hotelName={data.hotelName} />
+          </div>
+        </TabsContent>
 
-      {canSeeServices && <SubscriptionCard ndid={data.ndid} />}
-      {canSeeServices && <AppsCard ndid={data.ndid} />}
-      <ClientPayments ndid={data.ndid} />
-      {canSeeServices && (
-        <ServicesCard ndid={data.ndid} hotelName={data.hotelName} />
-      )}
-      <TeamPhonesCard ndid={data.ndid} />
-      <LeadAlertsCard ndid={data.ndid} hotelName={data.hotelName} />
-      <ReportSettingsCard ndid={data.ndid} hotelName={data.hotelName} />
-
-      <ClientEditor key={data.ndid} client={data} />
-
-      <DeleteClientCard ndid={data.ndid} hotelName={data.hotelName} />
+        <TabsContent value="activity">
+          <ClientActivity ndid={data.ndid} />
+        </TabsContent>
+      </Tabs>
     </>
   );
 }
