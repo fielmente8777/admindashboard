@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { Building2, Check } from "lucide-react";
+import { Building2, Check, CopyPlus } from "lucide-react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import type { AccessArea, ClientProperty, LocationInput } from "@/lib/api/client-team-api";
@@ -11,20 +11,63 @@ import type { AccessArea, ClientProperty, LocationInput } from "@/lib/api/client
  * property: tick the property, then switch areas on as chips. Used by the single "Add member"
  * dialog, the bulk table's per-row access and its "same access for every row".
  */
+/** Someone whose access can be copied ("inherit"): a team member already on the account. */
+export interface AccessSource {
+  id: string;
+  label: string;
+  locations: LocationInput[];
+}
+
 export function AccessEditor({
   properties,
   areas,
   value,
   onChange,
   invalid,
+  copyFrom = [],
 }: {
   properties: ClientProperty[];
   areas: AccessArea[];
   value: LocationInput[];
   onChange: (next: LocationInput[]) => void;
   invalid?: boolean;
+  /** existing members: picking one copies their properties and areas (only what you may give) */
+  copyFrom?: AccessSource[];
 }) {
   const find = (hid: string) => value.find((l) => l.hid === hid);
+  const known = new Set(properties.map((p) => p.hid));
+  const areaIds = new Set(areas.map((a) => a.id));
+  const sources = copyFrom.filter((s) => s.locations.some((l) => known.has(l.hid)));
+
+  const inherit = (id: string) => {
+    const source = sources.find((s) => s.id === id);
+    if (!source) return;
+    onChange(
+      source.locations
+        .filter((l) => known.has(l.hid))
+        .map((l) => ({ hid: l.hid, areas: l.areas.filter((a) => areaIds.has(a)) })),
+    );
+  };
+
+  const copyPicker =
+    sources.length > 0 ? (
+      <label className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/40 px-3 py-2 text-sm">
+        <CopyPlus className="size-4 text-brand-orange" aria-hidden />
+        <span className="font-medium">Copy access from</span>
+        <select
+          value=""
+          onChange={(e) => inherit(e.target.value)}
+          className="h-8 min-w-48 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring"
+        >
+          <option value="">An existing team member...</option>
+          {sources.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : null;
 
   const toggleProperty = (hid: string, on: boolean) =>
     onChange(on ? [...value, { hid, areas: [] }] : value.filter((l) => l.hid !== hid));
@@ -41,6 +84,7 @@ export function AccessEditor({
 
   return (
     <div className={cn("space-y-2", invalid && "rounded-lg ring-2 ring-destructive/40")}>
+      {copyPicker}
       {properties.map((property) => {
         const location = find(property.hid);
         const chosen = new Set(location?.areas ?? []);

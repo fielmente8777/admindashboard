@@ -31,6 +31,41 @@ const HOTEL_ACTIONS: Record<string, string> = {
 const day = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const time = new Intl.DateTimeFormat("en-IN", { timeStyle: "short" });
 
+/** "team.member_added" -> "Team member added" */
+function humanize(action: string): string {
+  const words = action.replace(/[._]/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** "welcomeEmail" -> "Welcome email" */
+const keyLabel = (key: string) => {
+  const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/** A line's details as readable [label, value] pairs. Empty values (null, "", []) are left out. */
+function detailRows(details: Record<string, unknown> | null): [string, string][] {
+  if (!details) return [];
+  const show = (value: unknown): string => {
+    if (value === null || value === undefined || value === "") return "";
+    if (Array.isArray(value)) return value.map(show).filter(Boolean).join(", ");
+    if (typeof value === "object") {
+      const o = value as Record<string, unknown>;
+      // a property's access: { hid, areas }
+      if ("hid" in o && Array.isArray(o.areas)) return `${String(o.hid)} (${(o.areas as unknown[]).join(", ") || "no areas"})`;
+      return Object.entries(o)
+        .map(([k, v]) => (show(v) ? `${keyLabel(k)} ${show(v)}` : ""))
+        .filter(Boolean)
+        .join(", ");
+    }
+    if (typeof value === "boolean") return value ? "Yes" : "No";
+    return String(value);
+  };
+  return Object.entries(details)
+    .map(([key, value]) => [keyLabel(key), show(value)] as [string, string])
+    .filter(([, value]) => value !== "");
+}
+
 function hotelText(item: Extract<ClientActivityItem, { kind: "hotel" }>): string {
   if (item.summary) return item.summary;
   if (item.action === "dashboard.action") {
@@ -119,9 +154,11 @@ export function ClientActivity({ ndid, compact = false }: { ndid: string; compac
               <ol className="relative space-y-1 border-l pl-5">
                 {group.items.map((item) => {
                   const staffEntry = item.kind === "staff" ? (item as unknown as AuditEntry) : null;
-                  const text = staffEntry ? describeAction(staffEntry) : hotelText(item as Extract<ClientActivityItem, { kind: "hotel" }>);
+                  const text =
+                    (staffEntry ? describeAction(staffEntry) : hotelText(item as Extract<ClientActivityItem, { kind: "hotel" }>)) ||
+                    humanize(item.action);
                   const changes = staffEntry ? describeChanges(staffEntry) : [];
-                  const details = item.details && Object.keys(item.details).length > 0;
+                  const details = detailRows(item.details).length > 0;
                   const expandable = !compact && (changes.length > 0 || details);
                   const isOpen = open === item.id;
                   return (
@@ -154,11 +191,11 @@ export function ClientActivity({ ndid, compact = false }: { ndid: string; compac
                           {changes.map((line) => (
                             <p key={line}>{line}</p>
                           ))}
-                          {details && (
-                            <pre className="overflow-x-auto font-mono text-[11px] whitespace-pre-wrap text-muted-foreground">
-                              {JSON.stringify(item.details, null, 2)}
-                            </pre>
-                          )}
+                          {detailRows(item.details).map(([key, value]) => (
+                            <p key={key} className="text-muted-foreground">
+                              <span className="font-medium text-foreground">{key}:</span> {value}
+                            </p>
+                          ))}
                         </div>
                       )}
                     </li>

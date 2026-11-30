@@ -1,11 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, LoaderCircle, Pencil } from "lucide-react";
+import { CircleAlert, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { useCan } from "@/components/billing/billing-nav";
+import { useConfirmAction } from "@/components/trade-directory/confirm-action";
+import { clientTeamApi } from "@/lib/api/client-team-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +46,9 @@ import {
 export function TeamPhonesCard({ ndid }: { ndid: string }) {
   const queryClient = useQueryClient();
   const canEdit = useCan("clients.edit");
+  // removing a login is a team change: the "Manage hotel teams" permission
+  const canRemove = useCan("clients.team");
+  const { confirm, dialog: confirmDialog } = useConfirmAction();
   const [editing, setEditing] = useState<TeamMember | null>(null);
   const team = useQuery({
     queryKey: ["clients", "team-phones", ndid],
@@ -65,6 +70,27 @@ export function TeamPhonesCard({ ndid }: { ndid: string }) {
     },
     onError: (error) => toast.error(error.message),
   });
+
+  const remove = useMutation({
+    mutationFn: (member: TeamMember) => clientTeamApi.remove(ndid, member.id),
+    onSuccess: (_r, member) => {
+      for (const key of ["team-phones", "hotel-team", "contacts", "activity"])
+        void queryClient.invalidateQueries({ queryKey: ["clients", key, ndid] });
+      void queryClient.invalidateQueries({ queryKey: ["activity"] });
+      toast.success(`Removed ${member.name ?? member.email}. They can no longer sign in.`);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const askRemove = async (member: TeamMember) => {
+    const ok = await confirm({
+      title: `Remove ${member.name ?? member.email}?`,
+      description: `${member.email} will no longer be able to sign in to the hotel dashboard, and their number leaves this list. Their past work stays.`,
+      confirmText: "Remove",
+      destructive: true,
+    });
+    if (ok) remove.mutate(member);
+  };
 
   const missing = team.data?.members.filter((m) => !m.phone).length ?? 0;
 
@@ -92,7 +118,7 @@ export function TeamPhonesCard({ ndid }: { ndid: string }) {
                   <TableHead>Role</TableHead>
                   <TableHead>WhatsApp number</TableHead>
                   <TableHead>Lead alerts</TableHead>
-                  {canEdit && <TableHead className="w-24" />}
+                  {(canEdit || canRemove) && <TableHead className="w-44" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -123,12 +149,28 @@ export function TeamPhonesCard({ ndid }: { ndid: string }) {
                     <TableCell className="text-sm">
                       {member.alerts ? ALERT_COVERAGE_LABEL[member.alerts] : "-"}
                     </TableCell>
-                    {canEdit && (
+                    {(canEdit || canRemove) && (
                       <TableCell>
-                        <Button variant="outline" size="sm" onClick={() => setEditing(member)}>
-                          <Pencil aria-hidden />
-                          {member.phone ? "Edit" : "Add"}
-                        </Button>
+                        <div className="flex justify-end gap-1.5">
+                          {canEdit && (
+                            <Button variant="outline" size="sm" onClick={() => setEditing(member)}>
+                              <Pencil aria-hidden />
+                              {member.phone ? "Edit" : "Add"}
+                            </Button>
+                          )}
+                          {canRemove && !member.isAdmin && (
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              aria-label={`Remove ${member.email}`}
+                              disabled={remove.isPending && remove.variables?.id === member.id}
+                              onClick={() => void askRemove(member)}
+                            >
+                              <Trash2 aria-hidden />
+                              Remove
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     )}
                   </TableRow>
@@ -148,6 +190,7 @@ export function TeamPhonesCard({ ndid }: { ndid: string }) {
           onSave={(phone, addToAlerts) => save.mutate({ member: editing, phone, addToAlerts })}
         />
       )}
+      {confirmDialog}
     </Card>
   );
 }
