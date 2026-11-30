@@ -46,6 +46,11 @@ export const ADVANCED_PERMISSIONS = [
     hint: "Hide clients and pause their time (nothing deleted), and restore them",
   },
   {
+    id: "clients.team",
+    label: "Manage hotel teams",
+    hint: "Add (one or many), edit and remove a client's dashboard logins, and send their sign-in email",
+  },
+  {
     id: "email_checks.manage",
     label: "Paid mailbox check",
     hint: "Switch Amazon's mailbox check (US$0.01 an address) on or off and set its daily limits",
