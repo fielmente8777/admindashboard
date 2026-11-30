@@ -20,6 +20,8 @@ const FIELD_LABELS: Record<string, string> = {
   plan: "Plan",
   services: "Services",
   apps: "Apps",
+  access: "Properties and access",
+  password: "Password",
 };
 
 const PROPERTY_FIELD_LABELS: Record<string, string> = {
@@ -63,6 +65,10 @@ function formatValue(value: unknown): string {
     return value.map(formatValue).join(", ");
   }
   if (typeof value === "object") {
+    // a hotel team member's access to one property: { hid, areas }
+    const access = value as { hid?: string; areas?: unknown };
+    if (Array.isArray(access.areas))
+      return `${access.hid} (${access.areas.length ? access.areas.join(" ") : "no areas"})`;
     const { ndid, hid } = value as AssignedProperty;
     return `${ndid} / ${hid}`;
   }
@@ -146,6 +152,19 @@ export function describeAction(entry: AuditEntry): string {
         : `Added ${who}'s number to the lead alerts`;
       return `${what} at ${hotel}${lists ? ` (on ${lists} alert lists)` : ""}`;
     }
+    case "client.team_member_added": {
+      const hotel = String(entry.details?.hotelName ?? entry.targetId ?? "a client");
+      const name = entry.details?.name ? `${String(entry.details.name)} (${target})` : target;
+      const bulk = Number(entry.details?.bulk ?? 0);
+      const emailed = entry.details?.welcomeEmail === "queued" ? ", sign-in email sent" : "";
+      return `Added ${name} to the team of ${hotel}${bulk ? ` (bulk add of ${bulk})` : ""}${emailed}`;
+    }
+    case "client.team_member_updated":
+      return `Changed ${target} on the team of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}`;
+    case "client.team_member_removed":
+      return `Removed ${target} from the team of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}`;
+    case "client.team_welcome_sent":
+      return `${entry.details?.resend ? "Resent" : "Sent"} the dashboard sign-in email to ${target}`;
     case "client.owner_phone_filled":
       return `Gave the account holder of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")} the hotel phone ${String(
         Object.values(entry.changes ?? {})[0]?.to ?? "",
