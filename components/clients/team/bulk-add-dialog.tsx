@@ -40,7 +40,7 @@ import {
 } from "@/lib/api/client-team-api";
 
 import { AccessEditor } from "./access-editor";
-import { accessSummary, generatePassword, parsePastedRows } from "./team-helpers";
+import { accessSources, accessSummary, generatePassword, parsePastedRows } from "./team-helpers";
 
 interface Row {
   key: number;
@@ -208,6 +208,7 @@ export function BulkAddDialog({ ndid, team, onClose }: { ndid: string; team: Cli
       });
       void queryClient.invalidateQueries({ queryKey: ["clients", "hotel-team", ndid] });
       void queryClient.invalidateQueries({ queryKey: ["clients", "team-phones", ndid] });
+    void queryClient.invalidateQueries({ queryKey: ["clients", "contacts", ndid] });
       void queryClient.invalidateQueries({ queryKey: ["clients", "activity", ndid] });
       void queryClient.invalidateQueries({ queryKey: ["activity"] });
       if (result.failed.length) toast.warning(`${result.created.length} added, ${result.failed.length} could not be saved`);
@@ -512,7 +513,13 @@ function AccessDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <AccessEditor properties={team.properties} areas={team.areas} value={value} onChange={setValue} />
+        <AccessEditor
+          properties={team.properties}
+          areas={team.areas}
+          value={value}
+          onChange={setValue}
+          copyFrom={accessSources(team)}
+        />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel

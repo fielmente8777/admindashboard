@@ -27,7 +27,7 @@ import {
 } from "@/lib/api/client-team-api";
 
 import { AccessEditor } from "./access-editor";
-import { generatePassword } from "./team-helpers";
+import { accessSources, generatePassword } from "./team-helpers";
 
 /** Add one person, or edit one (`member` given). The password is never shown again after saving. */
 export function MemberDialog({
@@ -60,6 +60,7 @@ export function MemberDialog({
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["clients", "hotel-team", ndid] });
     void queryClient.invalidateQueries({ queryKey: ["clients", "team-phones", ndid] });
+    void queryClient.invalidateQueries({ queryKey: ["clients", "contacts", ndid] });
     void queryClient.invalidateQueries({ queryKey: ["clients", "activity", ndid] });
     void queryClient.invalidateQueries({ queryKey: ["activity"] });
   };
@@ -202,6 +203,7 @@ export function MemberDialog({
               <span className="text-xs text-muted-foreground">Pick at least one area in each property</span>
             </div>
             <AccessEditor
+              copyFrom={accessSources(team, member?.id)}
               properties={team.properties}
               areas={team.areas}
               value={locations}
