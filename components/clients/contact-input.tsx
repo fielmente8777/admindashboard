@@ -2,7 +2,16 @@
 
 import { cn } from "cn";
 import { Mail, Phone, Plus, X } from "lucide-react";
-import { useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
 
 import type { ContactSource, ContactSuggestion } from "@/lib/api/clients-api";
 
@@ -64,6 +73,9 @@ export function ContactInput({
 }) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // where the list floats: fixed to the page, so a card (overflow hidden) never cuts it off
+  const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
   const [draft, setDraft] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -149,11 +161,37 @@ export function ContactInput({
     if (added.length < parts.length) setError("Some pasted entries weren't valid and were left out.");
   };
 
+  const showList = open && !disabled && rows.length > 0;
+
+  // Measure the box and open below it, or above when there is no room below. Follows scrolling
+  // (any scrolling parent) and resizing while open.
+  useLayoutEffect(() => {
+    if (!showList) return;
+    const measure = () => {
+      const box = boxRef.current?.getBoundingClientRect();
+      if (!box) return;
+      const below = window.innerHeight - box.bottom;
+      setPlace(
+        below < 220 && box.top > below
+          ? { left: box.left, width: box.width, bottom: window.innerHeight - box.top + 4 }
+          : { left: box.left, width: box.width, top: box.bottom + 4 },
+      );
+    };
+    measure();
+    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
+    };
+  }, [showList, value.length]);
+
   const Icon = kind === "email" ? Mail : Phone;
 
   return (
     <div className="relative">
       <div
+        ref={boxRef}
         className={cn(
           "flex min-h-9 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-1.5 py-1 text-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
           disabled && "pointer-events-none opacity-50",
@@ -201,21 +239,27 @@ export function ContactInput({
           onPaste={onPaste}
           placeholder={value.length ? (full ? "" : "Add another") : placeholder}
           inputMode={kind === "phone" ? "tel" : "email"}
+          // type search + an unusual name: Chrome then offers no saved addresses over our list
+          type="search"
+          name={`ez-contact-${listId}`}
           autoComplete="off"
+          data-1p-ignore
+          data-lpignore="true"
           role="combobox"
           aria-expanded={open && rows.length > 0}
           aria-controls={listId}
           aria-label={ariaLabel}
           aria-invalid={Boolean(error)}
-          className="h-7 min-w-36 flex-1 bg-transparent px-1 outline-none placeholder:text-muted-foreground"
+          className="h-7 min-w-36 flex-1 bg-transparent px-1 outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
         />
       </div>
 
-      {open && !disabled && rows.length > 0 && (
+      {showList && place && createPortal(
         <ul
           id={listId}
           role="listbox"
-          className="absolute top-full right-0 left-0 z-50 mt-1 max-h-72 overflow-auto rounded-lg border bg-popover p-1 text-sm shadow-lg"
+          style={{ position: "fixed", left: place.left, width: place.width, top: place.top, bottom: place.bottom }}
+          className="z-[100] max-h-72 overflow-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-lg"
         >
           {!draft && (
             <li className="px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
@@ -253,7 +297,8 @@ export function ContactInput({
               )}
             </li>
           ))}
-        </ul>
+        </ul>,
+        document.body,
       )}
 
       {error && <p className="mt-1 text-xs text-destructive">{error}</p>}

@@ -1,4 +1,4 @@
-import type { AccessArea, ClientProperty, LocationInput } from "@/lib/api/client-team-api";
+import type { AccessArea, ClientProperty, ClientTeamPage, LocationInput } from "@/lib/api/client-team-api";
 
 // no 0/O, 1/l/I: passwords are read out over the phone and typed from screenshots
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
@@ -58,4 +58,15 @@ export function parsePastedRows(text: string): { name: string; email: string; ph
     const rest = others.filter((_, i) => i !== phoneAt);
     return { name: rest[0] ?? "", email, phone, password: rest[1] ?? "" };
   });
+}
+
+/** Team members whose access can be copied (owners and admins have everything, so they are left out). */
+export function accessSources(team: ClientTeamPage, exceptId?: string) {
+  return team.members
+    .filter((m) => !m.isAdmin && m.id !== exceptId && m.locations.length > 0)
+    .map((m) => ({
+      id: m.id,
+      label: `${m.name ?? m.email} (${m.locations.length} ${m.locations.length === 1 ? "property" : "properties"})`,
+      locations: m.locations.map((l) => ({ hid: l.hid, areas: l.areas })),
+    }));
 }

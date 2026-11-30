@@ -72,6 +72,7 @@ export function ClientTeamCard({ ndid }: { ndid: string }) {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["clients", "hotel-team", ndid] });
     void queryClient.invalidateQueries({ queryKey: ["clients", "team-phones", ndid] });
+    void queryClient.invalidateQueries({ queryKey: ["clients", "contacts", ndid] });
     void queryClient.invalidateQueries({ queryKey: ["clients", "activity", ndid] });
     void queryClient.invalidateQueries({ queryKey: ["activity"] });
   };
@@ -300,7 +301,7 @@ function MemberRow({
           </span>
         )}
       </TableCell>
-      <TableCell className="max-w-md">
+      <TableCell className="min-w-72 whitespace-normal">
         {member.isAdmin ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <ShieldCheck className="size-3.5" aria-hidden />
@@ -309,20 +310,14 @@ function MemberRow({
         ) : member.locations.length === 0 ? (
           <span className="text-xs text-amber-700">No property: sees nothing</span>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {member.locations.map((l) => (
-              <div key={l.hid} className="text-xs">
-                <span className="font-medium">{l.name ?? `Property ${l.hid}`}</span>
-                <span className="text-muted-foreground">
-                  {" · "}
-                  {l.areas.length ? l.areas.map((a) => label.get(a) ?? a).join(", ") : "nothing"}
-                </span>
-              </div>
+              <AccessChips key={l.hid} name={l.name ?? `Property ${l.hid}`} areas={l.areas.map((a) => label.get(a) ?? a)} />
             ))}
           </div>
         )}
       </TableCell>
-      <TableCell>
+      <TableCell className="w-40 min-w-40">
         {member.isAdmin ? (
           <span className="text-xs text-muted-foreground">-</span>
         ) : (
@@ -387,5 +382,36 @@ function WelcomeBadge({ member }: { member: HotelTeamMember }) {
       <Clock3 className="size-3.5 animate-pulse" aria-hidden />
       On its way
     </span>
+  );
+}
+
+/** One property's areas as chips: the first few, then "+N more" (click to see all). Wraps, never overlaps. */
+function AccessChips({ name, areas }: { name: string; areas: string[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? areas : areas.slice(0, 4);
+  return (
+    <div className="text-xs">
+      <div className="mb-1 font-medium">{name}</div>
+      {areas.length === 0 ? (
+        <span className="text-muted-foreground">Nothing ticked</span>
+      ) : (
+        <div className="flex flex-wrap gap-1">
+          {shown.map((a) => (
+            <span key={a} className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-foreground/80">
+              {a}
+            </span>
+          ))}
+          {areas.length > 4 && (
+            <button
+              type="button"
+              onClick={() => setAll((v) => !v)}
+              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-brand-orange hover:bg-brand-orange/10"
+            >
+              {all ? "Show less" : `+${areas.length - 4} more`}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
