@@ -163,6 +163,20 @@ export function describeAction(entry: AuditEntry): string {
       return `Changed ${target} on the team of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}`;
     case "client.team_member_removed":
       return `Removed ${target} from the team of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}`;
+    case "client.viewer_added":
+      return `Made the view-only login ${target} for ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}`;
+    case "client.viewer_password_reset":
+      return entry.details?.typedPassword
+        ? `Set a new password (typed) for the view-only login ${target}`
+        : `Made a new password for the view-only login ${target}`;
+    case "client.viewer_access_changed":
+      return `Changed what the view-only login ${target} can see (properties: ${String(entry.details?.properties ?? "all")}; areas: ${String(entry.details?.areas ?? "all")})`;
+    case "client.viewer_enabled":
+      return `Switched on the view-only login ${target}`;
+    case "client.viewer_disabled":
+      return `Switched off the view-only login ${target}`;
+    case "client.viewer_removed":
+      return `Removed the view-only login ${target} of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}`;
     case "client.team_welcome_sent":
       return `${entry.details?.resend ? "Resent" : "Sent"} the dashboard sign-in email to ${target}`;
     case "client.owner_phone_filled":
