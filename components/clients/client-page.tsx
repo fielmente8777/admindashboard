@@ -42,6 +42,7 @@ import { ClientActivity } from "./client-activity";
 import { AccountCard, ClientHeader, ClientKpis, PropertiesGrid } from "./client-summary";
 import { LeadAlertsCard } from "./lead-alerts-card";
 import { ClientTeamCard } from "./team/client-team-card";
+import { ClientViewersCard } from "./team/client-viewers-card";
 import { ReportSettingsCard } from "./report-settings-card";
 import { TeamPhonesCard } from "./team-phones-card";
 import { ServicesCard } from "./services-card";
@@ -422,6 +423,7 @@ export function ClientPage() {
 
         <TabsContent value="team">
           <ClientTeamCard ndid={data.ndid} />
+          <ClientViewersCard ndid={data.ndid} />
           <TeamPhonesCard ndid={data.ndid} />
         </TabsContent>
 

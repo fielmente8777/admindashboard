@@ -2,11 +2,13 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Building2, ChevronDown, History, LoaderCircle, LogIn, MousePointerClick, ShieldUser, UserCog } from "lucide-react";
+import { Building2, ChevronRight, Eye, History, LoaderCircle, LogIn, MousePointerClick, ShieldUser, UserCog } from "lucide-react";
 import { useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeAction, describeChanges } from "@/lib/activity-text";
 import type { AuditEntry } from "@/lib/api/audit-api";
@@ -26,7 +28,26 @@ const HOTEL_ACTIONS: Record<string, string> = {
   "team.member_updated": "Changed a team member",
   "team.member_removed": "Removed a team member",
   "team.welcome_email_requested": "Sent a sign-in email",
+  "viewer.page_opened": "Opened a page",
+  "viewer.leads_exported": "Exported leads",
+  "viewer.lead_opened": "Opened a lead",
+  "viewer.recording_played": "Played a call recording",
+  "viewer.export_code_requested": "Asked for the export code",
 };
+
+const fullTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "full", timeStyle: "medium" });
+const SOURCE_TEXT: Record<string, string> = {
+  dashboard: "Hotel dashboard",
+  admin: "Admin panel",
+  server: "System",
+};
+
+/** a line done by (or about) a view-only login */
+const isViewerLine = (item: ClientActivityItem) =>
+  item.action.startsWith("viewer.") ||
+  item.action.startsWith("client.viewer_") ||
+  item.action.startsWith("team.viewer_") ||
+  Boolean(item.details && "viewer" in item.details);
 
 const day = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const time = new Intl.DateTimeFormat("en-IN", { timeStyle: "short" });
@@ -88,7 +109,7 @@ function who(item: ClientActivityItem): string {
  */
 export function ClientActivity({ ndid, compact = false }: { ndid: string; compact?: boolean }) {
   const [filter, setFilter] = useState<ActivityWho>("all");
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ item: ClientActivityItem; text: string } | null>(null);
   const activity = useInfiniteQuery({
     queryKey: ["clients", "activity", ndid, filter, compact],
     queryFn: ({ pageParam }) =>
@@ -157,22 +178,13 @@ export function ClientActivity({ ndid, compact = false }: { ndid: string; compac
                   const text =
                     (staffEntry ? describeAction(staffEntry) : hotelText(item as Extract<ClientActivityItem, { kind: "hotel" }>)) ||
                     humanize(item.action);
-                  const changes = staffEntry ? describeChanges(staffEntry) : [];
-                  const details = detailRows(item.details).length > 0;
-                  const expandable = !compact && (changes.length > 0 || details);
-                  const isOpen = open === item.id;
                   return (
                     <li key={`${item.kind}-${item.id}`} className="relative">
                       <ItemIcon item={item} />
                       <button
                         type="button"
-                        disabled={!expandable}
-                        onClick={() => setOpen(isOpen ? null : item.id)}
-                        className={cn(
-                          "w-full rounded-lg px-2 py-1.5 text-left",
-                          expandable && "hover:bg-muted/60",
-                          isOpen && "bg-muted/60",
-                        )}
+                        onClick={() => setOpen({ item, text })}
+                        className="group w-full rounded-lg px-2 py-1.5 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       >
                         <div className="flex items-start gap-2">
                           <p className="flex-1 text-sm">{text}</p>
@@ -180,24 +192,15 @@ export function ClientActivity({ ndid, compact = false }: { ndid: string; compac
                             {compact ? `${day.format(new Date(item.at)).split(",")[1]?.trim() ?? ""}, ` : ""}
                             {time.format(new Date(item.at))}
                           </span>
-                          {expandable && (
-                            <ChevronDown className={cn("mt-0.5 size-4 text-muted-foreground transition-transform", isOpen && "rotate-180")} aria-hidden />
+                          <ChevronRight className="mt-0.5 size-4 text-muted-foreground opacity-0 transition group-hover:opacity-100" aria-hidden />
+                        </div>
+                        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          {who(item)}
+                          {isViewerLine(item) && item.kind === "hotel" && item.action.startsWith("viewer.") && (
+                            <Badge variant="outline" className="h-4 px-1.5 text-[10px]">View-only</Badge>
                           )}
-                        </div>
-                        <p className="text-xs text-muted-foreground">{who(item)}</p>
+                        </p>
                       </button>
-                      {isOpen && (
-                        <div className="mx-2 mb-2 space-y-1 rounded-lg border bg-background p-3 text-xs">
-                          {changes.map((line) => (
-                            <p key={line}>{line}</p>
-                          ))}
-                          {detailRows(item.details).map(([key, value]) => (
-                            <p key={key} className="text-muted-foreground">
-                              <span className="font-medium text-foreground">{key}:</span> {value}
-                            </p>
-                          ))}
-                        </div>
-                      )}
                     </li>
                   );
                 })}
@@ -215,7 +218,58 @@ export function ClientActivity({ ndid, compact = false }: { ndid: string; compac
           </div>
         )}
       </CardContent>
+      <ActivityDetail entry={open} onClose={() => setOpen(null)} />
     </Card>
+  );
+}
+
+/** One line in full: what, who, when, where from, the changes and every detail kept. */
+function ActivityDetail({ entry, onClose }: { entry: { item: ClientActivityItem; text: string } | null; onClose: () => void }) {
+  if (!entry) return null;
+  const { item, text } = entry;
+  const staffEntry = item.kind === "staff" ? (item as unknown as AuditEntry) : null;
+  const changes = staffEntry ? describeChanges(staffEntry) : [];
+  const rows: [string, React.ReactNode][] = [
+    ["Who", who(item)],
+    ["Done from", item.kind === "staff" ? "Admin panel" : (SOURCE_TEXT[item.source] ?? item.source)],
+    ...(item.kind === "hotel" ? ([["Property", item.hid ?? "Whole account"]] as [string, string][]) : []),
+    ...(item.kind === "staff" && item.targetEmail ? ([["About", item.targetEmail]] as [string, string][]) : []),
+    ...detailRows(item.details),
+  ];
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex flex-wrap items-center gap-2">
+            {text}
+            {isViewerLine(item) && <Badge variant="secondary">View-only login</Badge>}
+          </DialogTitle>
+          <DialogDescription>{fullTime.format(new Date(item.at))}</DialogDescription>
+        </DialogHeader>
+        <dl className="divide-y rounded-lg border text-sm">
+          {rows.map(([label, value]) => (
+            <div key={label} className="grid grid-cols-[8.5rem_1fr] gap-3 px-3 py-2">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="min-w-0 break-words">{value}</dd>
+            </div>
+          ))}
+          {changes.length > 0 && (
+            <div className="grid grid-cols-[8.5rem_1fr] gap-3 px-3 py-2">
+              <dt className="text-muted-foreground">Changes</dt>
+              <dd className="space-y-1">
+                {changes.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </dd>
+            </div>
+          )}
+          <div className="grid grid-cols-[8.5rem_1fr] gap-3 px-3 py-2">
+            <dt className="text-muted-foreground">Recorded as</dt>
+            <dd className="font-mono text-xs text-muted-foreground">{item.action}</dd>
+          </div>
+        </dl>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -223,6 +277,8 @@ function ItemIcon({ item }: { item: ClientActivityItem }) {
   const { Icon, tone } =
     item.kind === "staff"
       ? { Icon: ShieldUser, tone: "bg-brand-navy text-white" }
+      : item.action.startsWith("viewer.")
+        ? { Icon: Eye, tone: "bg-amber-100 text-amber-700" }
       : item.action === "member.signed_in"
         ? { Icon: LogIn, tone: "bg-emerald-100 text-emerald-700" }
         : item.action.startsWith("team.")
