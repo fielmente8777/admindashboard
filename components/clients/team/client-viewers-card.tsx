@@ -1,8 +1,23 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Eye, KeyRound, LoaderCircle, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import {
+  Check,
+  CheckCircle2,
+  ClipboardPaste,
+  Copy,
+  Download,
+  Eye,
+  KeyRound,
+  ListChecks,
+  ListPlus,
+  LoaderCircle,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
+import { useMemo, useState, type ClipboardEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { useCan } from "@/components/billing/billing-nav";
@@ -27,6 +42,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   clientViewersApi,
   describeAccess,
+  LOGIN_ID_MAX,
+  loginIdProblem,
+  MAX_VIEWERS,
+  nameForLoginId,
+  parseViewerRows,
+  type AddClientViewersResult,
   type ClientViewer,
   type ClientViewersPage,
   type ClientViewerWithPassword,
@@ -184,7 +205,7 @@ function CredentialsDialog({ result, onClose }: { result: ClientViewerWithPasswo
           ))}
         </dl>
         <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs text-muted-foreground">
-          <span>They sign in at {SIGN_IN_URL}, typing the Login ID in the email box.</span>
+          <span>They sign in at {SIGN_IN_URL}, typing the Login ID in the email box. Eazotel sends nothing to it.</span>
           <CopyButton text={all} label="Copy all details" />
         </div>
         <DialogFooter>
@@ -214,7 +235,7 @@ function CreateDialog({
   const create = useMutation({
     mutationFn: () =>
       clientViewersApi.create(ndid, {
-        name: name.trim(),
+        ...(name.trim() ? { name: name.trim() } : {}),
         ...(loginId.trim() ? { loginId: loginId.trim() } : {}),
         ...(typed(password) ? { password: typed(password) } : {}),
         ...(limit ? { access } : {}),
@@ -233,7 +254,13 @@ function CreateDialog({
       // the server picks one when the box is left empty
     }
   };
-  const ready = name.trim().length >= 2 && passwordReady(password) && (!limit || accessComplete(access));
+  // a Login ID typed by hand: an email (name@company.com) or name.hotel
+  const idProblem = loginId.trim() ? loginIdProblem(loginId) : null;
+  const ready =
+    (name.trim().length >= 2 || Boolean(loginId.trim())) &&
+    !idProblem &&
+    passwordReady(password) &&
+    (!limit || accessComplete(access));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (ready) create.mutate();
@@ -253,17 +280,28 @@ function CreateDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel>Who will use it</FieldLabel>
-              <Input value={name} maxLength={60} autoFocus placeholder="Spectra" onChange={(e) => setName(e.target.value)} onBlur={suggest} />
+              <Input
+                value={name}
+                maxLength={60}
+                autoFocus
+                placeholder={loginId.trim() ? nameForLoginId(loginId) : "Spectra"}
+                onChange={(e) => setName(e.target.value)}
+                onBlur={suggest}
+              />
+              <FieldDescription>Left empty, made from the Login ID.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel>Login ID</FieldLabel>
               <Input
                 value={loginId}
-                maxLength={40}
-                placeholder="spectra.northwellness"
+                maxLength={LOGIN_ID_MAX}
+                placeholder="name@company.com"
+                aria-invalid={Boolean(idProblem)}
                 onChange={(e) => setLoginId(e.target.value.toLowerCase().replace(/\s+/g, ""))}
               />
-              <FieldDescription>Two words joined by a dot. Left empty, one is made.</FieldDescription>
+              <FieldDescription className={idProblem ? "text-destructive" : undefined}>
+                {idProblem ?? "Their email (name@company.com) or two words joined by a dot. Left empty, one is made."}
+              </FieldDescription>
             </Field>
           </div>
           <PasswordPicker value={password} onChange={setPassword} />
@@ -289,6 +327,382 @@ function CreateDialog({
           </DialogFooter>
         </form>
       </DialogContent>
+    </Dialog>
+  );
+}
+
+// no 0/O, 1/l/I: passwords are read out over the phone
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+const makePassword = () => Array.from(crypto.getRandomValues(new Uint32Array(12)), (n) => ALPHABET[n % ALPHABET.length]).join("");
+
+type BulkRow = { key: number; loginId: string; name: string; password: string };
+type BulkField = "loginId" | "name" | "password";
+let nextRowKey = 1;
+const emptyBulkRow = (): BulkRow => ({ key: nextRowKey++, loginId: "", name: "", password: "" });
+const blankRow = (r: BulkRow) => !r.loginId.trim() && !r.name.trim() && !r.password;
+const BULK_FIELDS: { key: BulkField; label: string; placeholder: string; mono?: boolean }[] = [
+  { key: "loginId", label: "Login ID (email or name.hotel)", placeholder: "name@company.com", mono: true },
+  { key: "name", label: "Name (optional)", placeholder: "Made from the login ID" },
+  { key: "password", label: "Password (optional)", placeholder: "Left empty: one is made", mono: true },
+];
+
+/**
+ * Make many view-only logins at once, e.g. the emails a client sent, one per line. The Login ID
+ * can be an email or name.hotel; everyone gets the same access. gian-new checks every row before
+ * making anything.
+ */
+function BulkDialog({ ndid, page, room, onClose, onSaved }: { ndid: string; page: ClientViewersPage; room: number; onClose: () => void; onSaved: () => void }) {
+  const [rows, setRows] = useState<BulkRow[]>(() => [emptyBulkRow(), emptyBulkRow()]);
+  const [problems, setProblems] = useState<Record<number, Partial<Record<BulkField, string>>>>({});
+  const [limit, setLimit] = useState(false);
+  const [access, setAccess] = useState<ViewerAccess>(ALL);
+  const [made, setMade] = useState<{ name: string; loginId: string; password: string }[]>([]);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const filled = useMemo(() => rows.filter((r) => !blankRow(r)), [rows]);
+  const maxRows = Math.max(0, Math.min(MAX_VIEWERS, room));
+  const tooMany = filled.length > maxRows;
+
+  const update = (key: number, patch: Partial<BulkRow>) => {
+    setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+    setProblems((current) => {
+      if (!current[key]) return current;
+      const left = { ...current[key] };
+      (Object.keys(patch) as BulkField[]).forEach((f) => delete left[f]);
+      return { ...current, [key]: left };
+    });
+  };
+
+  const fillFrom = (startKey: number | null, text: string) => {
+    const parsed = parseViewerRows(text);
+    if (!parsed.length) return false;
+    setRows((current) => {
+      const start = startKey == null ? current.findIndex(blankRow) : current.findIndex((r) => r.key === startKey);
+      const from = start < 0 ? current.length : start;
+      const next = [...current];
+      parsed.forEach((values, i) => {
+        next[from + i] = { ...(next[from + i] ?? emptyBulkRow()), ...values };
+      });
+      return next;
+    });
+    toast.success(`Filled ${parsed.length} row${parsed.length === 1 ? "" : "s"}`);
+    return true;
+  };
+
+  const localProblems = () => {
+    const byRow: Record<number, Partial<Record<BulkField, string>>> = {};
+    const seen = new Map<string, number>();
+    filled.forEach((r, i) => {
+      const id = r.loginId.trim().toLowerCase();
+      const issue: Partial<Record<BulkField, string>> = {};
+      const problem = loginIdProblem(id);
+      if (problem) issue.loginId = problem;
+      else if (seen.has(id)) issue.loginId = `Same login ID as row ${seen.get(id)! + 1}`;
+      else seen.set(id, i);
+      if (r.password && r.password.length < MIN_PASSWORD) issue.password = `At least ${MIN_PASSWORD} characters`;
+      if (Object.keys(issue).length) byRow[r.key] = issue;
+    });
+    return byRow;
+  };
+
+  const add = useMutation({
+    mutationFn: (checkOnly: boolean) =>
+      clientViewersApi.addMany(ndid, {
+        viewers: filled.map((r) => ({
+          loginId: r.loginId.trim().toLowerCase(),
+          ...(r.name.trim() ? { name: r.name.trim() } : {}),
+          ...(r.password ? { password: r.password } : {}),
+        })),
+        ...(limit ? { access } : {}),
+        checkOnly,
+      }),
+    onSuccess: (result: AddClientViewersResult, checkOnly) => {
+      const byRow: Record<number, Partial<Record<BulkField, string>>> = {};
+      result.problems.forEach((p) => {
+        const key = filled[p.row]?.key;
+        if (key === undefined) return;
+        const field: BulkField = p.field === "access" ? "loginId" : p.field;
+        byRow[key] = { ...byRow[key], [field]: p.message };
+      });
+      result.failed.forEach((f) => {
+        const key = filled[f.row]?.key;
+        if (key !== undefined) byRow[key] = { ...byRow[key], loginId: f.message };
+      });
+      setProblems(byRow);
+      if (result.rejected) {
+        toast.error(`${Object.keys(byRow).length} row(s) need a fix. Nothing was made.`);
+        return;
+      }
+      if (checkOnly) {
+        toast.success(`All ${filled.length} rows look good`);
+        return;
+      }
+      const createdKeys = new Set(result.created.map((c) => filled[c.row]?.key));
+      setMade((current) => [
+        ...current,
+        ...result.created.map((c) => ({
+          name: c.viewer.name,
+          loginId: c.viewer.loginId,
+          // a typed password is only in this browser; one made by gian-new is in the answer
+          password: c.password ?? filled[c.row]?.password ?? "",
+        })),
+      ]);
+      setRows((current) => {
+        const left = current.filter((r) => !createdKeys.has(r.key) && !blankRow(r));
+        return left.length ? left : [emptyBulkRow()];
+      });
+      if (result.created.length) onSaved();
+      const msg = `Made ${result.created.length} view-only login${result.created.length === 1 ? "" : "s"}`;
+      if (result.failed.length) toast.error(`${msg}, ${result.failed.length} could not be made`);
+      else toast.success(msg);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const submit = (checkOnly: boolean) => {
+    const local = localProblems();
+    if (Object.keys(local).length) {
+      setProblems(local);
+      toast.error(`${Object.keys(local).length} row(s) need a fix. Nothing was made.`);
+      return;
+    }
+    add.mutate(checkOnly);
+  };
+
+  const copyLogins = async () => {
+    const lines = made.map((m) => `${m.name}\t${m.loginId}\t${m.password}`);
+    await navigator.clipboard.writeText([`Sign in at ${SIGN_IN_URL}`, "Name\tLogin ID\tPassword", ...lines].join("\n"));
+    toast.success("Logins copied");
+  };
+  const downloadLogins = () => {
+    const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const csv = ["Name,Login ID,Password,Sign in at", ...made.map((m) => [m.name, m.loginId, m.password, SIGN_IN_URL].map(cell).join(","))].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    Object.assign(document.createElement("a"), { href: url, download: "view-only-logins.csv" }).click();
+    URL.revokeObjectURL(url);
+  };
+
+  const close = () => {
+    if (!add.isPending) onClose();
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !pasteOpen && close()}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>Make several view-only logins</DialogTitle>
+          <DialogDescription>
+            One row per person. The Login ID can be their email (name@company.com) or a short ID such as spectra.hotel. Paste
+            a list of emails, one per line, to fill the table. Every row is checked before anything is made.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setPasteOpen(true)}>
+            <ClipboardPaste aria-hidden />
+            Paste emails
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setRows((current) => current.map((r) => (blankRow(r) || r.password ? r : { ...r, password: makePassword() })))}
+          >
+            <KeyRound aria-hidden />
+            Make missing passwords
+          </Button>
+          <span className={`ml-auto text-xs ${tooMany ? "text-destructive" : "text-muted-foreground"}`}>
+            {filled.length} of {maxRows} {maxRows === 1 ? "login" : "logins"} left for this client
+          </span>
+        </div>
+
+        <div className="max-h-[45vh] overflow-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 z-10 bg-muted text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="w-10 px-3 py-2 text-center">#</th>
+                {BULK_FIELDS.map((f) => (
+                  <th key={f.key} className={`px-2 py-2 ${f.key === "loginId" ? "min-w-64" : "min-w-40"}`}>
+                    {f.label}
+                  </th>
+                ))}
+                <th className="w-10" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => {
+                const rowProblems = problems[row.key] ?? {};
+                const hasIssue = Object.values(rowProblems).some(Boolean);
+                return (
+                  <tr key={row.key} className={`border-t align-top ${hasIssue ? "bg-destructive/5" : ""}`}>
+                    <td className="px-3 py-2 text-center text-xs text-muted-foreground">
+                      {hasIssue ? <TriangleAlert className="mx-auto size-3.5 text-destructive" /> : index + 1}
+                    </td>
+                    {BULK_FIELDS.map((f) => (
+                      <td key={f.key} className="px-1.5 py-1.5">
+                        <div className="flex gap-1">
+                          <input
+                            type="text"
+                            value={row[f.key]}
+                            placeholder={f.key === "name" && row.loginId.trim() ? nameForLoginId(row.loginId) : f.placeholder}
+                            aria-label={`Row ${index + 1} ${f.label}`}
+                            aria-invalid={Boolean(rowProblems[f.key])}
+                            autoComplete="off"
+                            spellCheck={false}
+                            maxLength={f.key === "loginId" ? LOGIN_ID_MAX : f.key === "name" ? 60 : 100}
+                            onChange={(e) => update(row.key, { [f.key]: f.key === "loginId" ? e.target.value.replace(/\s+/g, "") : e.target.value })}
+                            onPaste={
+                              f.key === "loginId"
+                                ? (e: ClipboardEvent<HTMLInputElement>) => {
+                                    const text = e.clipboardData.getData("text");
+                                    if (/[\t\n,;\s]/.test(text.trim()) && fillFrom(row.key, text)) e.preventDefault();
+                                  }
+                                : undefined
+                            }
+                            className={`h-8 w-full rounded-md border bg-transparent px-2 text-sm outline-none focus:border-primary ${
+                              rowProblems[f.key] ? "border-destructive" : "border-transparent hover:border-border"
+                            } ${f.mono ? "font-mono" : ""}`}
+                          />
+                          {f.key === "password" && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Make a password for row ${index + 1}`}
+                              title="Make a password"
+                              onClick={() => update(row.key, { password: makePassword() })}
+                            >
+                              <KeyRound />
+                            </Button>
+                          )}
+                        </div>
+                        {rowProblems[f.key] && <p className="px-2 pt-1 text-xs text-destructive">{rowProblems[f.key]}</p>}
+                      </td>
+                    ))}
+                    <td className="px-1 py-1.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove row ${index + 1}`}
+                        disabled={rows.length === 1}
+                        onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))}
+                      >
+                        <Trash2 className="text-destructive" />
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div>
+          <Button size="sm" variant="ghost" disabled={rows.length >= MAX_VIEWERS} onClick={() => setRows((c) => [...c, emptyBulkRow()])}>
+            <Plus aria-hidden />
+            Add a row
+          </Button>
+        </div>
+
+        <div className="space-y-3 rounded-lg bg-muted/40 p-3">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <Checkbox checked={limit} onCheckedChange={(on) => setLimit(Boolean(on))} />
+            Limit what they can see (same for everyone here)
+          </label>
+          {limit ? (
+            <AccessPicker value={access} onChange={setAccess} page={page} />
+          ) : (
+            <p className="text-xs text-muted-foreground">Off: every property and area (except Team management).</p>
+          )}
+        </div>
+
+        {made.length > 0 && (
+          <div className="rounded-lg border border-emerald-300 bg-emerald-500/5 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <CheckCircle2 className="size-4.5 text-emerald-600" />
+              <p className="font-medium">
+                {made.length} view-only {made.length === 1 ? "login" : "logins"} made
+              </p>
+              <div className="ml-auto flex gap-2">
+                <Button size="sm" variant="outline" onClick={copyLogins}>
+                  <Copy aria-hidden />
+                  Copy logins
+                </Button>
+                <Button size="sm" variant="outline" onClick={downloadLogins}>
+                  <Download aria-hidden />
+                  Download CSV
+                </Button>
+              </div>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Eazotel sends nothing to these emails. Copy or download the logins now and share them: the passwords are not shown
+              again after you close this window. They sign in at {SIGN_IN_URL}.
+            </p>
+            <ul className="mt-2 space-y-1 text-sm">
+              {made.map((m) => (
+                <li key={m.loginId} className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{m.name}</span>
+                  <span className="font-mono text-muted-foreground">{m.loginId}</span>
+                  <span className="ml-auto font-mono">{m.password}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <DialogFooter>
+          {made.length > 0 && filled.length === 0 ? (
+            <Button onClick={close}>Done</Button>
+          ) : (
+            <>
+              <Button variant="outline" disabled={!filled.length || add.isPending} onClick={() => submit(true)}>
+                <ListChecks aria-hidden />
+                Check rows
+              </Button>
+              <Button disabled={!filled.length || tooMany || (limit && !accessComplete(access)) || add.isPending} onClick={() => submit(false)}>
+                {add.isPending && <LoaderCircle className="animate-spin" />}
+                Make {filled.length || ""} {filled.length === 1 ? "login" : "logins"}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+
+      <Dialog open={pasteOpen} onOpenChange={setPasteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Paste emails</DialogTitle>
+            <DialogDescription>
+              One person per line: their email (or name.hotel), and if you like a name and a password after a comma. Copy the
+              cells from Excel or Google Sheets, or paste the list as it came.
+            </DialogDescription>
+          </DialogHeader>
+          <textarea
+            autoFocus
+            rows={8}
+            value={pasteText}
+            onChange={(e) => setPasteText(e.target.value)}
+            placeholder={"ashoo.bhatnaggar@spectrahospitality.com\nnavneet.nagpal@spectrahospitality.com"}
+            className="w-full rounded-lg border bg-transparent p-2 font-mono text-xs outline-none focus:border-primary"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPasteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!pasteText.trim()}
+              onClick={() => {
+                if (fillFrom(null, pasteText)) {
+                  setPasteText("");
+                  setPasteOpen(false);
+                } else toast.error("No login IDs found in that text");
+              }}
+            >
+              Fill the table
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
@@ -379,7 +793,7 @@ export function ClientViewersCard({ ndid }: { ndid: string }) {
   const canManage = useCan("clients.team");
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirmAction();
-  const [dialog, setDialog] = useState<{ kind: "create" } | { kind: "access" | "password"; viewer: ClientViewer } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "create" | "bulk" } | { kind: "access" | "password"; viewer: ClientViewer } | null>(null);
   const [shown, setShown] = useState<ClientViewerWithPassword | null>(null);
 
   const page = useQuery({ queryKey: ["clients", "viewers", ndid], queryFn: () => clientViewersApi.page(ndid) });
@@ -434,10 +848,16 @@ export function ClientViewersCard({ ndid }: { ndid: string }) {
             </p>
           </div>
           {canManage && data && (
-            <Button onClick={() => setDialog({ kind: "create" })}>
-              <Plus aria-hidden />
-              Make view-only login
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={list.length >= MAX_VIEWERS} onClick={() => setDialog({ kind: "bulk" })}>
+                <ListPlus aria-hidden />
+                Make several
+              </Button>
+              <Button disabled={list.length >= MAX_VIEWERS} onClick={() => setDialog({ kind: "create" })}>
+                <Plus aria-hidden />
+                Make view-only login
+              </Button>
+            </div>
           )}
         </div>
       </CardHeader>
@@ -453,8 +873,8 @@ export function ClientViewersCard({ ndid }: { ndid: string }) {
             </span>
             <p className="text-sm font-medium">No view-only logins yet</p>
             <p className="max-w-md text-xs text-muted-foreground">
-              Make one for an agency or auditor. They sign in at dashboard.eazotel.com with a Login ID such as
-              spectra.northwellness and a password. No email address is needed.
+              Make one for an agency or auditor. They sign in at dashboard.eazotel.com with a Login ID (their own email, or
+              one such as spectra.northwellness) and a password. Eazotel sends nothing to that email.
             </p>
           </div>
         ) : (
@@ -526,6 +946,9 @@ export function ClientViewersCard({ ndid }: { ndid: string }) {
       </CardContent>
       {canManage && data && dialog?.kind === "create" && (
         <CreateDialog ndid={ndid} page={data} onClose={() => setDialog(null)} onCreated={(r) => (refresh(), setShown(r))} />
+      )}
+      {canManage && data && dialog?.kind === "bulk" && (
+        <BulkDialog ndid={ndid} page={data} room={MAX_VIEWERS - list.length} onClose={() => setDialog(null)} onSaved={refresh} />
       )}
       {canManage && data && dialog?.kind === "access" && (
         <AccessDialog ndid={ndid} viewer={dialog.viewer} page={data} onClose={() => setDialog(null)} onSaved={refresh} />
