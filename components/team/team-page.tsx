@@ -4,8 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CircleAlert,
   LoaderCircle,
+  Mail,
   MoreHorizontal,
+  UserCheck,
   UserPlus,
+  UserX,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -16,6 +19,13 @@ import {
   PageHeader,
   TableLoading,
 } from "@/components/layout/page-states";
+import {
+  BulkBar,
+  RowCheckbox,
+  SelectAllCheckbox,
+  useSelection,
+  type Selection,
+} from "@/components/bulk/bulk";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -153,9 +163,11 @@ function DisableDialog({
 function MemberRow({
   member,
   onOpen,
+  picked,
 }: {
   member: TeamMember;
   onOpen: (dialog: OpenDialog) => void;
+  picked: Selection<TeamMember>;
 }) {
   const isSelf = useAuthStore((state) => state.user?.id) === member.id;
   const setStatus = useSetStatus();
@@ -183,7 +195,17 @@ function MemberRow({
       className={
         member.status === "disabled" ? "text-muted-foreground" : undefined
       }
+      data-state={picked.has(member.id) ? "selected" : undefined}
     >
+      <TableCell>
+        <RowCheckbox
+          selection={picked}
+          rowKey={member.id}
+          item={member}
+          label={member.name ?? member.email}
+          disabled={isSelf}
+        />
+      </TableCell>
       <TableCell>
         <div className="font-medium">
           {member.name ?? member.email}
@@ -256,6 +278,8 @@ export function TeamPage() {
     state.user?.permissions.includes("team.manage"),
   );
   const [dialog, setDialog] = useState<OpenDialog>(null);
+  const myId = useAuthStore((state) => state.user?.id);
+  const picked = useSelection<TeamMember>();
   const team = useQuery({
     queryKey: ["team"],
     queryFn: () => teamApi.list(),
@@ -301,10 +325,65 @@ export function TeamPage() {
         <LoadFailed error={team.error} onRetry={() => void team.refetch()} />
       )}
       {team.data && (
+        <BulkBar
+          selection={picked}
+          noun="staff member"
+          name={(m) => m.name ? `${m.name} (${m.email})` : m.email}
+          actions={[
+            {
+              id: "invite",
+              label: "Resend invite",
+              icon: Mail,
+              title: "Resend the invite email",
+              explain: "Each person gets the sign-in invite again.",
+              skip: (m) =>
+                m.googleLinked ? "already signed in" : m.status === "disabled" ? "disabled" : null,
+              run: async (m) => {
+                const out = await teamApi.resendInvite(m.id);
+                if (!out.inviteSent) throw new Error("The invite email could not be sent");
+              },
+              refresh: [["team"]],
+            },
+            {
+              id: "enable",
+              label: "Enable",
+              icon: UserCheck,
+              title: "Let them sign in again",
+              explain: "They can sign in again with the access they had.",
+              skip: (m) => (m.status === "active" ? "already active" : null),
+              run: (m) => teamApi.update(m.id, { status: "active" }),
+              refresh: [["team"]],
+            },
+            {
+              id: "disable",
+              label: "Disable",
+              icon: UserX,
+              destructive: true,
+              title: "Disable sign-in",
+              explain:
+                "They are signed out everywhere and can't sign in until enabled again. At least two super admins must stay active.",
+              skip: (m) =>
+                m.id === myId ? "that's you" : m.status === "disabled" ? "already disabled" : null,
+              run: (m) => teamApi.update(m.id, { status: "disabled" }),
+              refresh: [["team"]],
+            },
+          ]}
+        />
+      )}
+      {team.data && (
         <div className="rounded-xl border">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10">
+                  <SelectAllCheckbox
+                    selection={picked}
+                    rows={team.data
+                      .filter((m) => m.id !== myId)
+                      .map((m) => ({ key: m.id, item: m }))}
+                    label="Select all staff"
+                  />
+                </TableHead>
                 <TableHead>Person</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Access</TableHead>
@@ -317,7 +396,7 @@ export function TeamPage() {
             </TableHeader>
             <TableBody>
               {team.data.map((member) => (
-                <MemberRow key={member.id} member={member} onOpen={setDialog} />
+                <MemberRow key={member.id} member={member} onOpen={setDialog} picked={picked} />
               ))}
             </TableBody>
           </Table>

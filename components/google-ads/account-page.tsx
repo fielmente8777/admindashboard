@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, Loader2, Pencil, Plus, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, Loader2, Pause, Pencil, Play, Plus, RefreshCw, Search } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useDeferredValue, useState } from "react";
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection, type Selection } from "@/components/bulk/bulk";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   formatCustomerId,
@@ -58,6 +59,8 @@ export function AccountPage() {
   const [creating, setCreating] = useState(false);
   const [budgetFor, setBudgetFor] = useState<CampaignRow | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  // Google takes at most 50 ids in one change
+  const picked = useSelection<CampaignRow>(50);
 
   const account = useQuery({
     queryKey: ["google-ads", "account", customerId],
@@ -216,12 +219,54 @@ export function AccountPage() {
                 {link.lastSyncedAt ? "No campaign matches." : "Nothing synced yet. The first sync fills this in."}
               </p>
             )}
+            {perf && perf.campaigns.items.length > 0 && canManage && (
+              <div className="px-3 pt-3 empty:hidden">
+                <BulkBar
+                  selection={picked}
+                  noun="campaign"
+                  name={(c) => c.name ?? c.campaignId}
+                  actions={[
+                    {
+                      id: "pause",
+                      label: "Pause",
+                      icon: Pause,
+                      title: "Pause campaigns in Google Ads",
+                      explain: "The ads stop showing and stop spending at once. Switch them on again at any time.",
+                      skip: (c) => (paused(c.status) ? "already paused" : null),
+                      run: (c) => googleAdsApi.setStatus(customerId, "campaign", [c.campaignId], "PAUSED"),
+                      runAll: (cs) => googleAdsApi.setStatus(customerId, "campaign", cs.map((c) => c.campaignId), "PAUSED"),
+                      refresh: [["google-ads"]],
+                    },
+                    {
+                      id: "enable",
+                      label: "Switch on",
+                      icon: Play,
+                      title: "Switch campaigns on in Google Ads",
+                      explain: "The ads can show and spend again within their daily budgets.",
+                      skip: (c) => (!paused(c.status) ? "already on" : null),
+                      run: (c) => googleAdsApi.setStatus(customerId, "campaign", [c.campaignId], "ENABLED"),
+                      runAll: (cs) => googleAdsApi.setStatus(customerId, "campaign", cs.map((c) => c.campaignId), "ENABLED"),
+                      refresh: [["google-ads"]],
+                    },
+                  ]}
+                />
+              </div>
+            )}
             {perf && perf.campaigns.items.length > 0 && (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/40 hover:bg-muted/40">
-                      <TableHead className="pl-4 text-xs font-semibold uppercase">Campaign</TableHead>
+                      {canManage && (
+                        <TableHead className="w-10 pl-4">
+                          <SelectAllCheckbox
+                            selection={picked}
+                            rows={perf.campaigns.items.map((c) => ({ key: c.campaignId, item: c }))}
+                            label="Select the campaigns shown"
+                          />
+                        </TableHead>
+                      )}
+                      <TableHead className={canManage ? "pl-1 text-xs font-semibold uppercase" : "pl-4 text-xs font-semibold uppercase"}>Campaign</TableHead>
                       <TableHead className="text-xs font-semibold uppercase">On</TableHead>
                       <TableHead className="text-xs font-semibold uppercase">Daily budget</TableHead>
                       <TableHead className="text-right text-xs font-semibold uppercase">Spend</TableHead>
@@ -241,6 +286,7 @@ export function AccountPage() {
                         expanded={open === c.campaignId}
                         onToggleOpen={() => setOpen((o) => (o === c.campaignId ? null : c.campaignId))}
                         canManage={canManage}
+                        picked={picked}
                         busy={setStatus.isPending}
                         onStatus={(level, id, on) => setStatus.mutate({ level, id, on })}
                         onBudget={() => setBudgetFor(c)}
@@ -340,6 +386,7 @@ function CampaignRows({
   expanded,
   onToggleOpen,
   canManage,
+  picked,
   busy,
   onStatus,
   onBudget,
@@ -351,6 +398,7 @@ function CampaignRows({
   expanded: boolean;
   onToggleOpen: () => void;
   canManage: boolean;
+  picked: Selection<CampaignRow>;
   busy: boolean;
   onStatus: (level: "campaign" | "adgroup", id: string, on: boolean) => void;
   onBudget: () => void;
@@ -362,8 +410,13 @@ function CampaignRows({
   });
   return (
     <>
-      <TableRow>
-        <TableCell className="pl-4">
+      <TableRow data-state={picked.has(c.campaignId) ? "selected" : undefined}>
+        {canManage && (
+          <TableCell className="pl-4">
+            <RowCheckbox selection={picked} rowKey={c.campaignId} item={c} label={c.name ?? c.campaignId} />
+          </TableCell>
+        )}
+        <TableCell className={canManage ? "pl-1" : "pl-4"}>
           <button type="button" onClick={onToggleOpen} className="flex items-center gap-1 text-left font-medium hover:underline" aria-expanded={expanded}>
             {expanded ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
             {c.name ?? c.campaignId}
@@ -393,7 +446,7 @@ function CampaignRows({
       </TableRow>
       {expanded && (
         <TableRow className="bg-muted/20 hover:bg-muted/20">
-          <TableCell colSpan={7} className="px-4 py-2">
+          <TableCell colSpan={canManage ? 8 : 7} className="px-4 py-2">
             {groups.isPending && <p className="text-sm text-muted-foreground">Loading ad groups…</p>}
             {groups.error && <p className="text-sm text-destructive">{groups.error.message}</p>}
             {groups.data?.items.length === 0 && <p className="text-sm text-muted-foreground">No ad groups (Performance Max and Smart campaigns have none).</p>}

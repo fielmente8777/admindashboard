@@ -39,6 +39,8 @@ import {
   type OldCopy,
 } from "@/lib/api/google-ads-api";
 
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
+
 import { ConfirmActionDialog } from "./confirm-action-dialog";
 import { LinkAccountDialog } from "./link-account-dialog";
 import { SyncBadge } from "./sync-badge";
@@ -79,6 +81,8 @@ export function GoogleAdsPage() {
   const [page, setPage] = useState(1);
   const [linking, setLinking] = useState<GoogleAdsAccountRow | null>(null);
   const [unlinking, setUnlinking] = useState<GoogleAdsAccountRow | null>(null);
+  const picked = useSelection<GoogleAdsAccountRow>();
+  const [linkingMany, setLinkingMany] = useState(false);
 
   const overview = useQuery({ queryKey: ["google-ads", "overview"], queryFn: () => googleAdsApi.overview() });
   const accounts = useQuery({
@@ -249,12 +253,58 @@ export function GoogleAdsPage() {
             )}
 
             {rows.length > 0 && (
+              <div className="px-3 pt-3 empty:hidden">
+                <BulkBar
+                  selection={picked}
+                  noun="account"
+                  name={(a) => `${a.name ?? "Unnamed account"} (${formatCustomerId(a.customerId)})`}
+                  actions={[
+                    {
+                      id: "sync",
+                      label: "Sync now",
+                      icon: RefreshCw,
+                      title: "Sync accounts",
+                      explain: "Fetches the last 30 days of campaigns and numbers for each linked account, in the background.",
+                      skip: (a) => (!a.link ? "not linked" : null),
+                      run: (a) => googleAdsApi.sync(a.customerId),
+                      refresh: [["google-ads"]],
+                    },
+                    {
+                      id: "unlink",
+                      label: "Unlink",
+                      icon: Trash2,
+                      destructive: true,
+                      title: "Unlink accounts",
+                      explain:
+                        "Each client stops seeing the account, and its copy of the campaigns and numbers is deleted. Google Ads itself is not changed; you can link them again later.",
+                      skip: (a) => (!a.link ? "not linked" : null),
+                      run: (a) => googleAdsApi.unlink(a.customerId),
+                      refresh: [["google-ads"]],
+                    },
+                  ]}
+                >
+                  <Button size="sm" variant="outline" onClick={() => setLinkingMany(true)}>
+                    <Plug data-icon="inline-start" aria-hidden />
+                    Link to client
+                  </Button>
+                </BulkBar>
+              </div>
+            )}
+
+            {rows.length > 0 && (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/40 hover:bg-muted/40">
+                      <TableHead className="w-10 pl-4">
+                        <SelectAllCheckbox
+                          selection={picked}
+                          rows={rows.map((r) => ({ key: r.customerId, item: r }))}
+                          label="Select the accounts shown"
+                        />
+                      </TableHead>
                       {["Google Ads account", "Client", "Sync"].map((h, i) => (
-                        <TableHead key={h} className={cn("text-xs font-semibold tracking-wide text-muted-foreground uppercase", i === 0 && "pl-4")}>
+                        <TableHead key={h} className={cn("text-xs font-semibold tracking-wide text-muted-foreground uppercase", i === 0 && "pl-1")}>
                           {h}
                         </TableHead>
                       ))}
@@ -265,8 +315,16 @@ export function GoogleAdsPage() {
                   </TableHeader>
                   <TableBody>
                     {rows.map((row) => (
-                      <TableRow key={row.customerId}>
+                      <TableRow key={row.customerId} data-state={picked.has(row.customerId) ? "selected" : undefined}>
                         <TableCell className="pl-4">
+                          <RowCheckbox
+                            selection={picked}
+                            rowKey={row.customerId}
+                            item={row}
+                            label={row.name ?? row.customerId}
+                          />
+                        </TableCell>
+                        <TableCell className="pl-1">
                           <Link href={`/google-ads/${row.customerId}`} className="font-medium hover:underline">
                             {row.name ?? "Unnamed account"}
                           </Link>
@@ -357,6 +415,13 @@ export function GoogleAdsPage() {
       </Tabs>
 
       {linking && <LinkAccountDialog account={linking} onClose={() => setLinking(null)} />}
+      {linkingMany && (
+        <LinkAccountDialog
+          accounts={picked.items.filter((a) => !a.routes.every((r) => r.missing))}
+          onClose={() => setLinkingMany(false)}
+          onDone={() => picked.clear()}
+        />
+      )}
       {unlinking?.link && (
         <ConfirmActionDialog
           title={`Unlink ${unlinking.name ?? formatCustomerId(unlinking.customerId)}?`}
@@ -526,6 +591,7 @@ function SignIns({ connections, legacy }: { connections: GoogleAdsConnection[]; 
 function OldCopies() {
   const queryClient = useQueryClient();
   const [removing, setRemoving] = useState<OldCopy | null>(null);
+  const picked = useSelection<OldCopy>();
   const copies = useQuery({ queryKey: ["google-ads", "old-copies"], queryFn: () => googleAdsApi.oldCopies() });
   const remove = useMutation({
     mutationFn: (c: OldCopy) => googleAdsApi.removeOldCopy(c.ndid, c.customerId),
@@ -547,13 +613,40 @@ function OldCopies() {
     <div className="rounded-xl border bg-card shadow-xs">
       <p className="border-b px-4 py-3 text-sm text-muted-foreground">
         Link each account to its real client first (Accounts tab), then remove the copies other hotels still hold.
-        Google Ads itself is not changed.
+        Google Ads itself is not changed. Tick several to remove them at once.
       </p>
+      <div className="px-3 pt-3 empty:hidden">
+        <BulkBar
+          selection={picked}
+          noun="copy"
+          name={(c) => `${c.name ?? "Unnamed"} from ${c.hotelName ?? c.ndid.slice(0, 8)}`}
+          actions={[
+            {
+              id: "remove",
+              label: "Remove copies",
+              icon: Trash2,
+              destructive: true,
+              title: "Remove old copies",
+              explain:
+                "Each hotel stops seeing that account's campaigns and numbers. If an account is theirs, link it to them instead (Accounts tab).",
+              run: (c) => googleAdsApi.removeOldCopy(c.ndid, c.customerId),
+              refresh: [["google-ads"]],
+            },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/40 hover:bg-muted/40">
-              <TableHead className="pl-4 text-xs font-semibold uppercase">Hotel holding a copy</TableHead>
+              <TableHead className="w-10 pl-4">
+                <SelectAllCheckbox
+                  selection={picked}
+                  rows={copies.data.map((c) => ({ key: `${c.ndid}|${c.customerId}`, item: c }))}
+                  label="Select all old copies"
+                />
+              </TableHead>
+              <TableHead className="text-xs font-semibold uppercase">Hotel holding a copy</TableHead>
               <TableHead className="text-xs font-semibold uppercase">Google Ads account</TableHead>
               <TableHead className="text-xs font-semibold uppercase">Campaigns</TableHead>
               <TableHead className="pr-4">
@@ -563,8 +656,16 @@ function OldCopies() {
           </TableHeader>
           <TableBody>
             {copies.data.map((c) => (
-              <TableRow key={`${c.ndid}|${c.customerId}`}>
+              <TableRow key={`${c.ndid}|${c.customerId}`} data-state={picked.has(`${c.ndid}|${c.customerId}`) ? "selected" : undefined}>
                 <TableCell className="pl-4">
+                  <RowCheckbox
+                    selection={picked}
+                    rowKey={`${c.ndid}|${c.customerId}`}
+                    item={c}
+                    label={`${c.name ?? c.customerId} from ${c.hotelName ?? c.ndid}`}
+                  />
+                </TableCell>
+                <TableCell>
                   <Link href={`/clients/${encodeURIComponent(c.ndid)}`} className="font-medium hover:underline">
                     {c.hotelName ?? c.ndid.slice(0, 8)}
                   </Link>
