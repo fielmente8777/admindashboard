@@ -213,6 +213,40 @@ export function describeAction(entry: AuditEntry): string {
         : 0;
       return `Synced Meta pages (${Number(entry.details?.returned ?? 0)} from Meta, ${added} new)`;
     }
+    case "google_ads.account_linked": {
+      const to = entry.changes?.link?.to as AssignedProperty | undefined;
+      return `Linked Google Ads account ${String(entry.details?.accountName ?? entry.details?.customerId ?? "")} to ${
+        to ? `${to.ndid} / ${to.hid}` : "a client"
+      }`;
+    }
+    case "google_ads.account_unlinked":
+      return `Unlinked Google Ads account ${String(entry.details?.accountName ?? entry.details?.customerId ?? "")}`;
+    case "google_ads.connect_started":
+      return "Started connecting Eazotel's Google login for Google Ads";
+    case "google_ads.accounts_checked":
+      return `Checked a Google sign-in's Google Ads accounts (${Number(entry.details?.accounts ?? 0)} found)`;
+    case "google_ads.disconnected":
+      return "Disconnected a Google Ads sign-in";
+    case "google_ads.legacy_imported":
+      return `Imported ${String(entry.details?.googleEmail ?? "a saved Google login")} as Eazotel's Google Ads sign-in`;
+    case "google_ads.legacy_turned_off":
+      return "Switched off an old Google Ads sign-in in a hotel";
+    case "google_ads.sync_requested":
+      return `Asked for a Google Ads sync of ${String(entry.details?.customerId ?? "an account")}`;
+    case "google_ads.status_changed":
+      return `${entry.details?.status === "PAUSED" ? "Paused" : "Switched on"} Google Ads ${String(entry.details?.level ?? "item")} ${String(
+        (entry.details?.ids as string[] | undefined)?.join(", ") ?? "",
+      )}`;
+    case "google_ads.budget_changed":
+      return `Changed a Google Ads daily budget to ${String(entry.details?.dailyBudget ?? "")}`;
+    case "google_ads.campaign_created":
+      return `Created Google Ads campaign ${String(entry.details?.name ?? "")} (paused)`;
+    case "google_ads.lead_webhook_connected":
+      return entry.details?.connected
+        ? "Connected a Google lead form to the dashboard"
+        : "Tried to connect a Google lead form (to be added by hand)";
+    case "google_ads.old_copy_removed":
+      return `Removed an old copy of Google Ads account ${String(entry.details?.customerId ?? "")} from a hotel`;
     case "login.denied":
       return `Sign-in refused: ${DENIED_REASONS[String(entry.details?.reason)] ?? "not allowed"}`;
     case "credits.granted":

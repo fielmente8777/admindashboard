@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ChartNoAxesCombined,
   Archive,
   BookUser,
   Building2,
@@ -78,6 +79,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Meta pages",
     icon: Megaphone,
     permission: "meta_pages.manage",
+  },
+  {
+    href: "/google-ads",
+    label: "Google Ads",
+    icon: ChartNoAxesCombined,
+    permission: "google_ads.manage",
   },
   {
     href: "/email-checks",
