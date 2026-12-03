@@ -41,6 +41,11 @@ export const ADVANCED_PERMISSIONS = [
     hint: "See every Facebook page and choose which client gets its leads",
   },
   {
+    id: "google_ads.manage",
+    label: "Manage Google Ads",
+    hint: "Link Google Ads accounts to clients, sync, change campaigns and budgets, connect lead forms",
+  },
+  {
     id: "clients.trash",
     label: "Move clients to the trash",
     hint: "Hide clients and pause their time (nothing deleted), and restore them",
