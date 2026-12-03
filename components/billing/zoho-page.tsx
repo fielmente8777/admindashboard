@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { ExternalLink, FilePlus2, LoaderCircle, Plug, RefreshCw, Unplug } from "lucide-react";
+import { Ban, ExternalLink, FilePlus2, Link2, LoaderCircle, Plug, RefreshCw, Unplug } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -35,6 +35,7 @@ import {
 } from "@/lib/api/zoho-api";
 import { formatDateTime } from "@/lib/format";
 
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
 import { BillingNav, useCan } from "./billing-nav";
 import { NoBillingAccess } from "./billing-overview-page";
 import { ClientPicker } from "./client-picker";
@@ -340,6 +341,8 @@ function InvoicesCard({ canManage }: { canManage: boolean }) {
   const [state, setState] = useState<ZohoInvoiceState>("review");
   const [applying, setApplying] = useState<ZohoInvoice | null>(null);
   const [creating, setCreating] = useState(false);
+  const picked = useSelection<ZohoInvoice>();
+  const bulk = state === "review" && canManage;
   const invoices = useQuery({ queryKey: ["zoho", "invoices", state], queryFn: () => zohoApi.invoices(state) });
   const ignore = useMutation({
     mutationFn: (id: string) => zohoApi.ignore(id),
@@ -382,9 +385,37 @@ function InvoicesCard({ canManage }: { canManage: boolean }) {
         ) : invoices.data.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">Nothing here.</p>
         ) : (
+          <>
+          {bulk && (
+            <BulkBar
+              selection={picked}
+              noun="invoice"
+              name={(inv) => `${inv.number} · ${inv.contactName}`}
+              actions={[
+                {
+                  id: "ignore",
+                  label: "Not a plan",
+                  icon: Ban,
+                  title: "Set invoices aside",
+                  explain: "They won't renew any subscription and leave this list. Use Apply for invoices that pay for a plan.",
+                  run: (inv) => zohoApi.ignore(inv.invoiceId),
+                  refresh: [["zoho"]],
+                },
+              ]}
+            />
+          )}
           <Table>
             <TableHeader>
               <TableRow>
+                {bulk && (
+                  <TableHead className="w-10">
+                    <SelectAllCheckbox
+                      selection={picked}
+                      rows={invoices.data.map((inv) => ({ key: inv.invoiceId, item: inv }))}
+                      label="Select all invoices shown"
+                    />
+                  </TableHead>
+                )}
                 <TableHead>Invoice</TableHead>
                 <TableHead>Zoho customer</TableHead>
                 <TableHead>Client</TableHead>
@@ -394,7 +425,12 @@ function InvoicesCard({ canManage }: { canManage: boolean }) {
             </TableHeader>
             <TableBody>
               {invoices.data.map((inv) => (
-                <TableRow key={inv.invoiceId}>
+                <TableRow key={inv.invoiceId} data-state={picked.has(inv.invoiceId) ? "selected" : undefined}>
+                  {bulk && (
+                    <TableCell>
+                      <RowCheckbox selection={picked} rowKey={inv.invoiceId} item={inv} label={inv.number} />
+                    </TableCell>
+                  )}
                   <TableCell className="text-sm">
                     {inv.invoiceUrl ? (
                       <a href={inv.invoiceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-navy hover:underline">
@@ -433,6 +469,7 @@ function InvoicesCard({ canManage }: { canManage: boolean }) {
               ))}
             </TableBody>
           </Table>
+          </>
         )}
       </CardContent>
       {applying && <ApplyDialog invoice={applying} onClose={() => setApplying(null)} />}
@@ -628,6 +665,7 @@ function CustomersCard() {
   const customers = useQuery({ queryKey: ["zoho", "customers"], queryFn: () => zohoApi.customers() });
   const [filter, setFilter] = useState("");
   const [linking, setLinking] = useState<ZohoCustomerRow | null>(null);
+  const picked = useSelection<ZohoCustomerRow>();
   const link = useMutation({
     mutationFn: ({ ndid, contactId }: { ndid: string; contactId: string }) => zohoApi.link(ndid, contactId),
     onSuccess: () => {
@@ -669,9 +707,45 @@ function CustomersCard() {
         ) : customers.isError ? (
           <LoadFailed error={customers.error} onRetry={() => void customers.refetch()} />
         ) : (
+          <>
+          <BulkBar
+            selection={picked}
+            noun="customer"
+            name={(r) => r.contact.name}
+            actions={[
+              {
+                id: "link-suggested",
+                label: "Link suggested",
+                icon: Link2,
+                title: "Link to the suggested clients",
+                explain: "Each customer is linked to the client suggested next to it (same email or a similar name). Check the suggestions first.",
+                skip: (r) => (r.linked ? "already linked" : !r.suggestion ? "no suggestion" : null),
+                run: (r) => zohoApi.link(r.suggestion!.ndid, r.contact.contactId),
+                refresh: [["zoho"]],
+              },
+              {
+                id: "unlink",
+                label: "Unlink",
+                icon: Unplug,
+                destructive: true,
+                title: "Unlink customers",
+                explain: "Their invoices are no longer matched to a client until linked again.",
+                skip: (r) => (!r.linked ? "not linked" : null),
+                run: (r) => zohoApi.unlink(r.linked!.ndid),
+                refresh: [["zoho"]],
+              },
+            ]}
+          />
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10">
+                  <SelectAllCheckbox
+                    selection={picked}
+                    rows={rows.map((r) => ({ key: r.contact.contactId, item: r }))}
+                    label="Select the customers shown"
+                  />
+                </TableHead>
                 <TableHead>Zoho customer</TableHead>
                 <TableHead>Client</TableHead>
                 <TableHead className="text-right">Action</TableHead>
@@ -679,7 +753,10 @@ function CustomersCard() {
             </TableHeader>
             <TableBody>
               {rows.map((row) => (
-                <TableRow key={row.contact.contactId}>
+                <TableRow key={row.contact.contactId} data-state={picked.has(row.contact.contactId) ? "selected" : undefined}>
+                  <TableCell>
+                    <RowCheckbox selection={picked} rowKey={row.contact.contactId} item={row} label={row.contact.name} />
+                  </TableCell>
                   <TableCell className="text-sm">
                     <span className="font-medium">{row.contact.name}</span>
                     {row.contact.email && <div className="text-xs text-muted-foreground">{row.contact.email}</div>}
@@ -719,6 +796,7 @@ function CustomersCard() {
               ))}
             </TableBody>
           </Table>
+          </>
         )}
       </CardContent>
       {linking && (

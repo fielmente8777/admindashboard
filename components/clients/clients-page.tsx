@@ -91,7 +91,7 @@ export function ClientsPage() {
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" render={<Link href="/clients/setup" />} nativeButton={false}>
               <BellRing aria-hidden />
-              Reports &amp; alerts setup
+              Notifications &amp; reports
             </Button>
             <Button variant="outline" render={<Link href="/clients/missing-numbers" />} nativeButton={false}>
               <PhoneOff aria-hidden />

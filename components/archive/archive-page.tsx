@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -10,6 +10,7 @@ import {
   PageHeader,
   TableLoading,
 } from "@/components/layout/page-states";
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -219,6 +220,7 @@ export function ArchivePage() {
   const canView = useAuthStore((state) => state.user?.permissions.includes("clients.delete"));
   const [filter, setFilter] = useState<ArchiveFilter>("stored");
   const [opened, setOpened] = useState<string | null>(null);
+  const picked = useSelection<ArchivedDeletion>(50);
 
   const list = useQuery({
     queryKey: ["archive", filter],
@@ -289,10 +291,41 @@ export function ArchivePage() {
       )}
 
       {items.length > 0 && (
+        <BulkBar
+          selection={picked}
+          noun="deleted client"
+          name={(d) => `${d.hotelName ?? d.ndid} (${d.archived.toLocaleString("en-IN")} archived records)`}
+          actions={[
+            {
+              id: "purge",
+              label: "Delete archive for good",
+              icon: Trash2,
+              destructive: true,
+              title: "Delete the archived copies for good",
+              explain:
+                "The copies kept after these clients were deleted are removed from the database. Nobody can restore these clients afterwards.",
+              typeToConfirm: `DELETE ${picked.size}`,
+              skip: (d) => (!d.deletionId ? "no deletion id" : d.archivePurgedAt || d.archived === 0 ? "nothing archived" : null),
+              run: (d) => clientDeletionsApi.purgeArchive(d.deletionId!, d.hotelName?.trim() || d.ndid),
+              refresh: [["archive"]],
+            },
+          ]}
+        />
+      )}
+      {items.length > 0 && (
         <div className="rounded-xl border">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10">
+                  <SelectAllCheckbox
+                    selection={picked}
+                    rows={items
+                      .filter((d) => d.deletionId && !d.archivePurgedAt && d.archived > 0)
+                      .map((d) => ({ key: d.deletionId!, item: d }))}
+                    label="Select the archived clients shown"
+                  />
+                </TableHead>
                 <TableHead>Deleted on</TableHead>
                 <TableHead>Hotel</TableHead>
                 <TableHead>ndid · hids</TableHead>
@@ -310,7 +343,13 @@ export function ArchivePage() {
                   key={d.deletionId ?? d.ndid}
                   className="cursor-pointer"
                   onClick={() => d.deletionId && setOpened(d.deletionId)}
+                  data-state={d.deletionId && picked.has(d.deletionId) ? "selected" : undefined}
                 >
+                  <TableCell className="align-top" onClick={(event) => event.stopPropagation()}>
+                    {d.deletionId && !d.archivePurgedAt && d.archived > 0 && (
+                      <RowCheckbox selection={picked} rowKey={d.deletionId} item={d} label={d.hotelName ?? d.ndid} />
+                    )}
+                  </TableCell>
                   <TableCell className="align-top text-sm whitespace-nowrap">
                     {d.deletedAt ? formatDateTime(d.deletedAt) : "-"}
                   </TableCell>

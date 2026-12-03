@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Check, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, LoaderCircle, Pause, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -26,6 +26,8 @@ import {
 } from "@/lib/api/billing-api";
 import { formatDateTime } from "@/lib/format";
 
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
+
 import { BillingNav, useCan } from "./billing-nav";
 import { NoBillingAccess } from "./billing-overview-page";
 import { InvoiceDetailsCard } from "./invoice-details-card";
@@ -35,6 +37,7 @@ export function PlansPage() {
   const canView = useCan("billing.view");
   const canManage = useCan("billing.manage");
   const catalogue = useQuery({ queryKey: ["billing", "catalogue"], queryFn: () => billingApi.catalogue(), enabled: canView });
+  const pickedApps = useSelection<CatalogueApp>();
   const [editingPlan, setEditingPlan] = useState<CataloguePlan | "new" | null>(null);
   const [editingApp, setEditingApp] = useState<CatalogueApp | "new" | null>(null);
 
@@ -79,9 +82,47 @@ export function PlansPage() {
               )}
             </CardHeader>
             <CardContent>
+              {canManage && (
+                <BulkBar
+                  selection={pickedApps}
+                  noun="app"
+                  name={(a) => `${a.name} (${a.code})`}
+                  actions={[
+                    {
+                      id: "on",
+                      label: "Turn on",
+                      icon: Play,
+                      title: "Offer these apps again",
+                      explain: "Hotels can buy them again as add-ons.",
+                      skip: (a) => (a.isActive ? "already on" : null),
+                      run: (a) => billingApi.updateApp(a.id, { isActive: true }),
+                      refresh: [["billing"]],
+                    },
+                    {
+                      id: "off",
+                      label: "Turn off",
+                      icon: Pause,
+                      title: "Stop offering these apps",
+                      explain: "New hotels can't buy them. Hotels that already have them keep them.",
+                      skip: (a) => (!a.isActive ? "already off" : null),
+                      run: (a) => billingApi.updateApp(a.id, { isActive: false }),
+                      refresh: [["billing"]],
+                    },
+                  ]}
+                />
+              )}
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {canManage && (
+                      <TableHead className="w-10">
+                        <SelectAllCheckbox
+                          selection={pickedApps}
+                          rows={catalogue.data.apps.map((a) => ({ key: a.id, item: a }))}
+                          label="Select all apps"
+                        />
+                      </TableHead>
+                    )}
                     <TableHead>App</TableHead>
                     <TableHead>Code</TableHead>
                     <TableHead>Included in</TableHead>
@@ -92,7 +133,12 @@ export function PlansPage() {
                 </TableHeader>
                 <TableBody>
                   {catalogue.data.apps.map((app) => (
-                    <TableRow key={app.id}>
+                    <TableRow key={app.id} data-state={pickedApps.has(app.id) ? "selected" : undefined}>
+                      {canManage && (
+                        <TableCell>
+                          <RowCheckbox selection={pickedApps} rowKey={app.id} item={app} label={app.name} />
+                        </TableCell>
+                      )}
                       <TableCell>
                         <span className="block font-medium">{app.name}</span>
                         <span className="block max-w-sm truncate text-xs text-muted-foreground">{app.description}</span>

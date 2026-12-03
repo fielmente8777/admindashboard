@@ -12,11 +12,15 @@ import {
   ListChecks,
   ListPlus,
   LoaderCircle,
+  Pause,
+  Play,
   Plus,
   SlidersHorizontal,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
+
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
 import { useMemo, useState, type ClipboardEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -797,6 +801,8 @@ export function ClientViewersCard({ ndid }: { ndid: string }) {
   const [shown, setShown] = useState<ClientViewerWithPassword | null>(null);
 
   const page = useQuery({ queryKey: ["clients", "viewers", ndid], queryFn: () => clientViewersApi.page(ndid) });
+  const picked = useSelection<ClientViewer>();
+  const viewerKeys = [["clients", "viewers", ndid], ["clients", "activity", ndid]];
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["clients", "viewers", ndid] });
     void queryClient.invalidateQueries({ queryKey: ["clients", "activity", ndid] });
@@ -878,10 +884,59 @@ export function ClientViewersCard({ ndid }: { ndid: string }) {
             </p>
           </div>
         ) : (
+          <>
+          {canManage && (
+            <BulkBar
+              selection={picked}
+              noun="login"
+              name={(v) => `${v.name} (${v.loginId})`}
+              actions={[
+                {
+                  id: "on",
+                  label: "Turn on",
+                  icon: Play,
+                  title: "Turn logins on",
+                  explain: "They can sign in again with their current password.",
+                  skip: (v) => (v.enabled ? "already on" : null),
+                  run: (v) => clientViewersApi.update(ndid, v.id, { enabled: true }),
+                  refresh: viewerKeys,
+                },
+                {
+                  id: "off",
+                  label: "Turn off",
+                  icon: Pause,
+                  title: "Turn logins off",
+                  explain: "They are signed out and can't sign in until turned on again. Nothing is deleted.",
+                  skip: (v) => (!v.enabled ? "already off" : null),
+                  run: (v) => clientViewersApi.update(ndid, v.id, { enabled: false }),
+                  refresh: viewerKeys,
+                },
+                {
+                  id: "delete",
+                  label: "Delete",
+                  icon: Trash2,
+                  destructive: true,
+                  title: "Delete view-only logins",
+                  explain: "They can never sign in with these Login IDs again. What they did stays in Activity.",
+                  run: (v) => clientViewersApi.remove(ndid, v.id),
+                  refresh: viewerKeys,
+                },
+              ]}
+            />
+          )}
           <div className="overflow-hidden rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
+                  {canManage && (
+                    <TableHead className="w-10">
+                      <SelectAllCheckbox
+                        selection={picked}
+                        rows={list.map((v) => ({ key: v.id, item: v }))}
+                        label="Select all view-only logins"
+                      />
+                    </TableHead>
+                  )}
                   <TableHead>Login</TableHead>
                   <TableHead>Can see</TableHead>
                   <TableHead>Status</TableHead>
@@ -894,7 +949,12 @@ export function ClientViewersCard({ ndid }: { ndid: string }) {
                 {list.map((v) => {
                   const { where, what } = describeAccess(v.access, data!);
                   return (
-                    <TableRow key={v.id}>
+                    <TableRow key={v.id} data-state={picked.has(v.id) ? "selected" : undefined}>
+                      {canManage && (
+                        <TableCell>
+                          <RowCheckbox selection={picked} rowKey={v.id} item={v} label={v.name} />
+                        </TableCell>
+                      )}
                       <TableCell>
                         <div className="font-medium">{v.name}</div>
                         <div className="font-mono text-xs text-muted-foreground">{v.loginId}</div>
@@ -942,6 +1002,7 @@ export function ClientViewersCard({ ndid }: { ndid: string }) {
               </TableBody>
             </Table>
           </div>
+          </>
         )}
       </CardContent>
       {canManage && data && dialog?.kind === "create" && (

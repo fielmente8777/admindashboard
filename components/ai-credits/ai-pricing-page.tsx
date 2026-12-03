@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle, Pencil, Plus } from "lucide-react";
+import { LoaderCircle, Pause, Pencil, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -26,7 +26,39 @@ import {
   type PricingRow,
 } from "@/lib/api/ai-credits-api";
 
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection, type BulkAction } from "@/components/bulk/bulk";
+
 import { AiCreditsNav, NoCreditsAccess } from "./ai-credits-nav";
+
+/** Turn on / Turn off for rows with an active/inactive status. */
+function onOff<T extends { id: string; status: "active" | "inactive" }>(
+  what: string,
+  save: (id: string, status: "active" | "inactive") => Promise<unknown>,
+  refresh: unknown[][],
+): BulkAction<T>[] {
+  return [
+    {
+      id: "on",
+      label: "Turn on",
+      icon: Play,
+      title: `Turn ${what} on`,
+      explain: "They are used again from now on.",
+      skip: (r) => (r.status === "active" ? "already on" : null),
+      run: (r) => save(r.id, "active"),
+      refresh,
+    },
+    {
+      id: "off",
+      label: "Turn off",
+      icon: Pause,
+      title: `Turn ${what} off`,
+      explain: "They stop being used from now on. Nothing is deleted; turn them on again at any time.",
+      skip: (r) => (r.status === "inactive" ? "already off" : null),
+      run: (r) => save(r.id, "inactive"),
+      refresh,
+    },
+  ];
+}
 
 /** Model prices (what a call costs in credits) and the recharge packs hotels buy. */
 export function AiPricingPage() {
@@ -35,6 +67,8 @@ export function AiPricingPage() {
   const [pack, setPack] = useState<CreditPackage | "new" | null>(null);
   const prices = useQuery({ queryKey: ["ai-credits", "pricing"], queryFn: () => aiCreditsApi.pricing(), enabled: canPricing });
   const packages = useQuery({ queryKey: ["ai-credits", "packages"], queryFn: () => aiCreditsApi.packages(), enabled: canPricing });
+  const pickedPrices = useSelection<PricingRow>();
+  const pickedPacks = useSelection<CreditPackage>();
 
   if (!canPricing) return <NoCreditsAccess permission="credits.pricing" />;
 
@@ -69,9 +103,22 @@ export function AiPricingPage() {
               </p>
             ) : (
               <div className="overflow-x-auto">
+                <BulkBar
+                  selection={pickedPrices}
+                  noun="model price"
+                  name={(p) => `${p.model} (${p.provider})`}
+                  actions={onOff<PricingRow>("these model prices", (id, status) => aiCreditsApi.updatePricing(id, { status }), [["ai-credits"]])}
+                />
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-10">
+                        <SelectAllCheckbox
+                          selection={pickedPrices}
+                          rows={prices.data.items.map((p) => ({ key: p.id, item: p }))}
+                          label="Select all model prices"
+                        />
+                      </TableHead>
                       <TableHead>Model</TableHead>
                       <TableHead className="text-right">Input</TableHead>
                       <TableHead className="text-right">Output</TableHead>
@@ -86,7 +133,14 @@ export function AiPricingPage() {
                   </TableHeader>
                   <TableBody>
                     {prices.data.items.map((p) => (
-                      <TableRow key={p.id} className={p.status === "inactive" ? "opacity-60" : undefined}>
+                      <TableRow
+                        key={p.id}
+                        className={p.status === "inactive" ? "opacity-60" : undefined}
+                        data-state={pickedPrices.has(p.id) ? "selected" : undefined}
+                      >
+                        <TableCell>
+                          <RowCheckbox selection={pickedPrices} rowKey={p.id} item={p} label={p.model} />
+                        </TableCell>
                         <TableCell>
                           <span className="font-medium">{p.model}</span>
                           <span className="ml-2 text-xs text-muted-foreground">{p.provider}</span>
@@ -138,9 +192,22 @@ export function AiPricingPage() {
               <p className="py-6 text-center text-sm text-muted-foreground">No packages: hotels have nothing to buy.</p>
             ) : (
               <div className="overflow-x-auto">
+                <BulkBar
+                  selection={pickedPacks}
+                  noun="package"
+                  name={(p) => p.name}
+                  actions={onOff<CreditPackage>("these packages", (id, status) => aiCreditsApi.updatePackage(id, { status }), [["ai-credits"]])}
+                />
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-10">
+                        <SelectAllCheckbox
+                          selection={pickedPacks}
+                          rows={packages.data.map((p) => ({ key: p.id, item: p }))}
+                          label="Select all packages"
+                        />
+                      </TableHead>
                       <TableHead>Package</TableHead>
                       <TableHead className="text-right">Credits</TableHead>
                       <TableHead className="text-right">Price</TableHead>
@@ -152,7 +219,14 @@ export function AiPricingPage() {
                   </TableHeader>
                   <TableBody>
                     {packages.data.map((p) => (
-                      <TableRow key={p.id} className={p.status === "inactive" ? "opacity-60" : undefined}>
+                      <TableRow
+                        key={p.id}
+                        className={p.status === "inactive" ? "opacity-60" : undefined}
+                        data-state={pickedPacks.has(p.id) ? "selected" : undefined}
+                      >
+                        <TableCell>
+                          <RowCheckbox selection={pickedPacks} rowKey={p.id} item={p} label={p.name} />
+                        </TableCell>
                         <TableCell>
                           <span className="font-medium">{p.name}</span>
                           {p.popular && <Badge className="ml-2 bg-brand-orange/10 text-brand-orange">Popular</Badge>}

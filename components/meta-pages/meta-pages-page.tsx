@@ -7,10 +7,12 @@ import {
   CircleCheck,
   CircleDashed,
   Layers,
+  Link2,
   Loader2,
   MoreHorizontal,
   RefreshCw,
   Search,
+  Unlink,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -54,6 +56,8 @@ import {
   type MetaConnection,
   type MetaPage,
 } from "@/lib/api/meta-pages-api";
+
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
 
 import { LinkPageDialog } from "./link-page-dialog";
 
@@ -396,6 +400,8 @@ export function MetaPagesPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [input, setInput] = useState("");
   const search = useDeferredValue(input.trim().toLowerCase());
+  const picked = useSelection<MetaPage>();
+  const [linkingMany, setLinkingMany] = useState(false);
 
   const overview = useQuery({
     queryKey: ["meta-pages"],
@@ -510,16 +516,52 @@ export function MetaPagesPage() {
         )}
 
         {rows.length > 0 && (
+          <div className="px-3 pt-3 empty:hidden">
+            <BulkBar
+              selection={picked}
+              noun="page"
+              name={(p) => p.name ?? p.pageId}
+              actions={[
+                {
+                  id: "unlink",
+                  label: "Unlink",
+                  icon: Unlink,
+                  destructive: true,
+                  title: "Unlink pages",
+                  explain:
+                    "New Facebook leads from these pages go to nobody until they are linked again. Leads already saved stay with their client.",
+                  skip: (p) => (!p.link ? "not linked" : null),
+                  run: (p) => metaPagesApi.unlink(p.pageId),
+                  refresh: [["meta-pages"]],
+                },
+              ]}
+            >
+              <Button size="sm" variant="outline" onClick={() => setLinkingMany(true)}>
+                <Link2 data-icon="inline-start" aria-hidden />
+                Link to client
+              </Button>
+            </BulkBar>
+          </div>
+        )}
+
+        {rows.length > 0 && (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead className="w-10 pl-4">
+                    <SelectAllCheckbox
+                      selection={picked}
+                      rows={rows.map((p) => ({ key: p.pageId, item: p }))}
+                      label="Select the pages shown"
+                    />
+                  </TableHead>
                   {["Facebook page", "Leads go to", "Found in"].map((h, i) => (
                     <TableHead
                       key={h}
                       className={cn(
                         "text-xs font-semibold tracking-wide text-muted-foreground uppercase",
-                        i === 0 && "pl-4",
+                        i === 0 && "pl-1",
                       )}
                     >
                       {h}
@@ -532,8 +574,11 @@ export function MetaPagesPage() {
               </TableHeader>
               <TableBody>
                 {rows.map((page) => (
-                  <TableRow key={page.pageId}>
+                  <TableRow key={page.pageId} data-state={picked.has(page.pageId) ? "selected" : undefined}>
                     <TableCell className="pl-4">
+                      <RowCheckbox selection={picked} rowKey={page.pageId} item={page} label={page.name ?? page.pageId} />
+                    </TableCell>
+                    <TableCell className="pl-1">
                       <div className="flex items-center gap-3">
                         <PageAvatar page={page} />
                         <div className="min-w-0">
@@ -577,6 +622,10 @@ export function MetaPagesPage() {
           </div>
         )}
       </div>
+
+      {linkingMany && (
+        <LinkPageDialog pages={picked.items} onClose={() => setLinkingMany(false)} onDone={() => picked.clear()} />
+      )}
 
       {overview.data && overview.data.connections.length > 0 && (
         <section className="mt-8" aria-labelledby="meta-signins">

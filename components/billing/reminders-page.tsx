@@ -1,7 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle } from "lucide-react";
+import { BellRing, LoaderCircle } from "lucide-react";
+
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -15,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   offsetLabel,
   remindersApi,
+  type UpcomingReminder,
   type ChannelResult,
   type ReminderSettings,
   type ReminderSettingsInput,
@@ -56,6 +59,9 @@ function ChannelBadge({ channel }: { channel: ChannelResult }) {
 export function RemindersPage() {
   const canView = useCan("billing.view");
   const canManage = useCan("billing.manage");
+  // sending one by hand is subscriptions.manage on the server
+  const canSend = useCan("subscriptions.manage");
+  const picked = useSelection<UpcomingReminder>();
   const queryClient = useQueryClient();
   const overview = useQuery({ queryKey: ["reminders", "overview"], queryFn: () => remindersApi.overview(), enabled: canView });
   const upcoming = useQuery({ queryKey: ["reminders", "upcoming"], queryFn: () => remindersApi.upcoming(7), enabled: canView });
@@ -216,9 +222,43 @@ export function RemindersPage() {
                     {overview.data.settings.enabled ? "No reminders due this week." : "Reminders are off; this is who would get one."}
                   </p>
                 ) : (
+                  <>
+                  {canSend && (
+                    <BulkBar
+                      selection={picked}
+                      noun="hotel"
+                      name={(u) => u.hotelName ?? u.ndid}
+                      actions={[
+                        {
+                          id: "send",
+                          label: "Send now",
+                          icon: BellRing,
+                          title: "Send the renewal reminder now",
+                          explain:
+                            "An email and a WhatsApp message go out now, whatever the schedule, with words that match how close each plan is to its end.",
+                          run: (u) => remindersApi.send([u.ndid]),
+                          runAll: async (list) => {
+                            const out = await remindersApi.send([...new Set(list.map((u) => u.ndid))]);
+                            const failed = out.results.filter((r) => !r.ok);
+                            if (failed.length) throw new Error(`${failed.length} not sent: ${failed.map((r) => r.message ?? r.error).join("; ")}`);
+                          },
+                          refresh: [["reminders"]],
+                        },
+                      ]}
+                    />
+                  )}
                   <Table>
                     <TableHeader>
                       <TableRow>
+                        {canSend && (
+                          <TableHead className="w-10">
+                            <SelectAllCheckbox
+                              selection={picked}
+                              rows={(upcoming.data ?? []).map((u) => ({ key: `${u.ndid}-${u.offsetDays}`, item: u }))}
+                              label="Select all upcoming"
+                            />
+                          </TableHead>
+                        )}
                         <TableHead>Day</TableHead>
                         <TableHead>Hotel</TableHead>
                         <TableHead>Reminder</TableHead>
@@ -226,7 +266,12 @@ export function RemindersPage() {
                     </TableHeader>
                     <TableBody>
                       {(upcoming.data ?? []).map((u) => (
-                        <TableRow key={`${u.ndid}-${u.offsetDays}`}>
+                        <TableRow key={`${u.ndid}-${u.offsetDays}`} data-state={picked.has(`${u.ndid}-${u.offsetDays}`) ? "selected" : undefined}>
+                          {canSend && (
+                            <TableCell>
+                              <RowCheckbox selection={picked} rowKey={`${u.ndid}-${u.offsetDays}`} item={u} label={u.hotelName ?? u.ndid} />
+                            </TableCell>
+                          )}
                           <TableCell className="text-sm whitespace-nowrap">{formatDay(u.sendOn)}</TableCell>
                           <TableCell className="text-sm">{u.hotelName ?? u.ndid}</TableCell>
                           <TableCell className="text-sm">
@@ -239,6 +284,7 @@ export function RemindersPage() {
                       ))}
                     </TableBody>
                   </Table>
+                  </>
                 )}
               </CardContent>
             </Card>

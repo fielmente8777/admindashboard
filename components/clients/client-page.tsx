@@ -39,6 +39,7 @@ import { SubscriptionCard } from "@/components/subscriptions/subscription-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { ClientActivity } from "./client-activity";
+import { ClientIntegrations } from "./client-integrations";
 import { AccountCard, ClientHeader, ClientKpis, PropertiesGrid } from "./client-summary";
 import { LeadAlertsCard } from "./lead-alerts-card";
 import { ClientTeamCard } from "./team/client-team-card";
@@ -331,6 +332,7 @@ const TABS = [
   { id: "team", label: "Team" },
   { id: "billing", label: "Plan & billing" },
   { id: "alerts", label: "Alerts & reports" },
+  { id: "integrations", label: "Ads & pages" },
   { id: "profile", label: "Profile" },
   { id: "activity", label: "Activity" },
 ] as const;
@@ -438,6 +440,10 @@ export function ClientPage() {
         <TabsContent value="alerts">
           <LeadAlertsCard ndid={data.ndid} hotelName={data.hotelName} />
           <ReportSettingsCard ndid={data.ndid} hotelName={data.hotelName} />
+        </TabsContent>
+
+        <TabsContent value="integrations">
+          <ClientIntegrations client={data} />
         </TabsContent>
 
         <TabsContent value="profile">

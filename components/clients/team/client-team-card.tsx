@@ -20,6 +20,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useCan } from "@/components/billing/billing-nav";
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection, type Selection } from "@/components/bulk/bulk";
 import { useConfirmAction } from "@/components/trade-directory/confirm-action";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -96,6 +97,8 @@ export function ClientTeamCard({ ndid }: { ndid: string }) {
     },
     onError: (error) => toast.error(error.message),
   });
+
+  const picked = useSelection<HotelTeamMember>();
 
   const askRemove = async (member: HotelTeamMember) => {
     const ok = await confirm({
@@ -188,10 +191,49 @@ export function ClientTeamCard({ ndid }: { ndid: string }) {
                 />
               </div>
             )}
+            {canManage && (
+              <BulkBar
+                selection={picked}
+                noun="person"
+                name={(m) => (m.name ? `${m.name} (${m.email})` : m.email)}
+                actions={[
+                  {
+                    id: "welcome",
+                    label: "Send sign-in email",
+                    icon: Send,
+                    title: "Send the sign-in email",
+                    explain:
+                      "Each person gets an email with the dashboard link and how to sign in. People who already got one get it again.",
+                    run: (m) => clientTeamApi.sendWelcome(ndid, m.id, m.welcomeEmail?.status === "sent"),
+                    refresh: [["clients", "hotel-team", ndid], ["clients", "team-phones", ndid], ["clients", "activity", ndid]],
+                  },
+                  {
+                    id: "remove",
+                    label: "Remove from team",
+                    icon: Trash2,
+                    destructive: true,
+                    title: "Remove from the hotel's team",
+                    explain:
+                      "They can no longer sign in to the hotel dashboard. Their past work stays. To come back they need to be added again.",
+                    run: (m) => clientTeamApi.remove(ndid, m.id),
+                    refresh: [["clients", "hotel-team", ndid], ["clients", "team-phones", ndid], ["clients", "activity", ndid]],
+                  },
+                ]}
+              />
+            )}
             <div className="overflow-x-auto rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/40">
+                    {canManage && (
+                      <TableHead className="w-10">
+                        <SelectAllCheckbox
+                          selection={picked}
+                          rows={members.filter((m) => !m.isAdmin).map((m) => ({ key: m.id, item: m }))}
+                          label="Select the team members shown"
+                        />
+                      </TableHead>
+                    )}
                     <TableHead>Person</TableHead>
                     <TableHead>Phone</TableHead>
                     <TableHead>Properties and access</TableHead>
@@ -203,7 +245,7 @@ export function ClientTeamCard({ ndid }: { ndid: string }) {
                 <TableBody>
                   {members.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
+                      <TableCell colSpan={canManage ? 7 : 6} className="py-10 text-center text-sm text-muted-foreground">
                         {search ? "Nobody matches that search." : "No one signs in to this dashboard yet."}
                       </TableCell>
                     </TableRow>
@@ -214,6 +256,7 @@ export function ClientTeamCard({ ndid }: { ndid: string }) {
                       member={member}
                       team={team.data}
                       canManage={canManage}
+                      picked={picked}
                       onEdit={() => setDialog({ kind: "edit", member })}
                       onRemove={() => void askRemove(member)}
                       onWelcome={(resend) => welcome.mutate({ member, resend })}
@@ -252,6 +295,7 @@ function MemberRow({
   member,
   team,
   canManage,
+  picked,
   onEdit,
   onRemove,
   onWelcome,
@@ -259,6 +303,7 @@ function MemberRow({
   member: HotelTeamMember;
   team: ClientTeamPage;
   canManage: boolean;
+  picked: Selection<HotelTeamMember>;
   onEdit: () => void;
   onRemove: () => void;
   onWelcome: (resend: boolean) => void;
@@ -267,7 +312,18 @@ function MemberRow({
   const added = parseNexonDate(member.createdAt);
   const sent = member.welcomeEmail?.status === "sent";
   return (
-    <TableRow className={cn(!member.isActive && "opacity-60")}>
+    <TableRow className={cn(!member.isActive && "opacity-60")} data-state={picked.has(member.id) ? "selected" : undefined}>
+      {canManage && (
+        <TableCell>
+          <RowCheckbox
+            selection={picked}
+            rowKey={member.id}
+            item={member}
+            label={member.name ?? member.email}
+            disabled={member.isAdmin}
+          />
+        </TableCell>
+      )}
       <TableCell>
         <div className="flex items-center gap-3">
           <span
