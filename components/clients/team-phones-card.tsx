@@ -1,11 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, LoaderCircle, Pencil, Trash2 } from "lucide-react";
+import { CircleAlert, Eraser, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { useCan } from "@/components/billing/billing-nav";
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
 import { useConfirmAction } from "@/components/trade-directory/confirm-action";
 import { clientTeamApi } from "@/lib/api/client-team-api";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +51,9 @@ export function TeamPhonesCard({ ndid }: { ndid: string }) {
   const canRemove = useCan("clients.team");
   const { confirm, dialog: confirmDialog } = useConfirmAction();
   const [editing, setEditing] = useState<TeamMember | null>(null);
+  const picked = useSelection<TeamMember>();
+  const bulk = canEdit || canRemove;
+  const keys = ["team-phones", "hotel-team", "contacts", "notifications", "one", "activity"].map((k) => ["clients", k, ndid]);
   const team = useQuery({
     queryKey: ["clients", "team-phones", ndid],
     queryFn: () => teamPhonesApi.team(ndid),
@@ -109,11 +113,52 @@ export function TeamPhonesCard({ ndid }: { ndid: string }) {
         </p>
         {team.isPending && <Skeleton className="h-24 w-full" />}
         {team.error && <p className="text-sm text-destructive">{team.error.message}</p>}
+        {team.data && bulk && (
+          <BulkBar
+            selection={picked}
+            noun="person"
+            name={(m) => (m.name ? `${m.name} (${m.email})` : m.email)}
+            actions={[
+              {
+                id: "clear",
+                label: "Clear number",
+                icon: Eraser,
+                hidden: !canEdit,
+                title: "Clear WhatsApp numbers",
+                explain: "Their numbers are removed, so they can't be picked for WhatsApp lead alerts until a number is added again.",
+                skip: (m) => (!m.phone ? "no number" : null),
+                run: (m) => teamPhonesApi.setPhone(ndid, m.id, "", false),
+                refresh: keys,
+              },
+              {
+                id: "remove",
+                label: "Remove from team",
+                icon: Trash2,
+                destructive: true,
+                hidden: !canRemove,
+                title: "Remove from the hotel's team",
+                explain: "They can no longer sign in to the hotel dashboard, and their numbers leave this list. Their past work stays.",
+                skip: (m) => (m.isAdmin ? "admins are managed in the hotel's dashboard" : null),
+                run: (m) => clientTeamApi.remove(ndid, m.id),
+                refresh: keys,
+              },
+            ]}
+          />
+        )}
         {team.data && (
           <div className="overflow-x-auto rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
+                  {bulk && (
+                    <TableHead className="w-10">
+                      <SelectAllCheckbox
+                        selection={picked}
+                        rows={team.data.members.map((m) => ({ key: m.id, item: m }))}
+                        label="Select everyone shown"
+                      />
+                    </TableHead>
+                  )}
                   <TableHead>Person</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>WhatsApp number</TableHead>
@@ -123,7 +168,12 @@ export function TeamPhonesCard({ ndid }: { ndid: string }) {
               </TableHeader>
               <TableBody>
                 {team.data.members.map((member) => (
-                  <TableRow key={member.id}>
+                  <TableRow key={member.id} data-state={picked.has(member.id) ? "selected" : undefined}>
+                    {bulk && (
+                      <TableCell>
+                        <RowCheckbox selection={picked} rowKey={member.id} item={member} label={member.name ?? member.email} />
+                      </TableCell>
+                    )}
                     <TableCell>
                       <div className="font-medium">{member.name ?? "-"}</div>
                       <div className="text-xs text-muted-foreground">{member.email}</div>

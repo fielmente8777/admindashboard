@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle, Pencil, Plus } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle, Pause, Pencil, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -17,6 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { billingApi, rupees, type AdminCatalogue, type Offer, type OfferInput, type PurchaseKind } from "@/lib/api/billing-api";
 import { formatDay } from "@/lib/api/subscriptions-api";
+
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
 
 import { BillingNav, useCan } from "./billing-nav";
 import { NoBillingAccess } from "./billing-overview-page";
@@ -50,6 +52,7 @@ export function OffersPage() {
   const canManage = useCan("billing.manage");
   const catalogue = useQuery({ queryKey: ["billing", "catalogue"], queryFn: () => billingApi.catalogue(), enabled: canView });
   const [editing, setEditing] = useState<Offer | "new" | null>(null);
+  const picked = useSelection<Offer>();
 
   if (!canView) return <NoBillingAccess />;
 
@@ -77,9 +80,68 @@ export function OffersPage() {
             {catalogue.data.offers.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted-foreground">No offers yet.</p>
             ) : (
+              <>
+              {canManage && (
+                <BulkBar
+                  selection={picked}
+                  noun="offer"
+                  name={(o) => `${o.code} (${o.name})`}
+                  actions={[
+                    {
+                      id: "on",
+                      label: "Turn on",
+                      icon: Play,
+                      title: "Turn offers on",
+                      explain: "Hotels can use these codes again (their dates and limits still apply).",
+                      skip: (o) => (o.isActive ? "already on" : null),
+                      run: (o) => billingApi.updateOffer(o.id, { isActive: true }),
+                      refresh: [["billing"]],
+                    },
+                    {
+                      id: "off",
+                      label: "Turn off",
+                      icon: Pause,
+                      title: "Turn offers off",
+                      explain: "The codes stop working at checkout at once. Nothing is deleted; turn them on again at any time.",
+                      skip: (o) => (!o.isActive ? "already off" : null),
+                      run: (o) => billingApi.updateOffer(o.id, { isActive: false }),
+                      refresh: [["billing"]],
+                    },
+                    {
+                      id: "show",
+                      label: "Show on Pricing",
+                      icon: Eye,
+                      title: "Show on the Pricing page",
+                      explain: "The website's Pricing page shows these offers.",
+                      skip: (o) => (o.showOnPricing ? "already shown" : null),
+                      run: (o) => billingApi.updateOffer(o.id, { showOnPricing: true }),
+                      refresh: [["billing"]],
+                    },
+                    {
+                      id: "hide",
+                      label: "Hide from Pricing",
+                      icon: EyeOff,
+                      title: "Hide from the Pricing page",
+                      explain: "The codes still work when typed; the Pricing page just stops showing them.",
+                      skip: (o) => (!o.showOnPricing ? "already hidden" : null),
+                      run: (o) => billingApi.updateOffer(o.id, { showOnPricing: false }),
+                      refresh: [["billing"]],
+                    },
+                  ]}
+                />
+              )}
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {canManage && (
+                      <TableHead className="w-10">
+                        <SelectAllCheckbox
+                          selection={picked}
+                          rows={catalogue.data.offers.map((o) => ({ key: o.id, item: o }))}
+                          label="Select all offers"
+                        />
+                      </TableHead>
+                    )}
                     <TableHead>Code</TableHead>
                     <TableHead>Discount</TableHead>
                     <TableHead>Rules</TableHead>
@@ -93,7 +155,12 @@ export function OffersPage() {
                   {catalogue.data.offers.map((o) => {
                     const state = offerState(o);
                     return (
-                      <TableRow key={o.id}>
+                      <TableRow key={o.id} data-state={picked.has(o.id) ? "selected" : undefined}>
+                        {canManage && (
+                          <TableCell>
+                            <RowCheckbox selection={picked} rowKey={o.id} item={o} label={o.code} />
+                          </TableCell>
+                        )}
                         <TableCell>
                           <span className="block font-mono font-semibold">{o.code}</span>
                           <span className="block text-xs text-muted-foreground">{o.name}</span>
@@ -133,6 +200,7 @@ export function OffersPage() {
                   })}
                 </TableBody>
               </Table>
+              </>
             )}
           </CardContent>
         </Card>

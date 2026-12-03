@@ -1,9 +1,8 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
-import { Check, Loader2, Search } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,8 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { clientsApi, propertyLabel } from "@/lib/api/clients-api";
+import { PropertyPicker, type PropertyChoice as Choice } from "@/components/clients/property-picker";
 import {
   formatCustomerId,
   googleAdsApi,
@@ -24,127 +22,121 @@ import {
   type GoogleAdsAccountRow,
 } from "@/lib/api/google-ads-api";
 
-interface Choice {
-  ndid: string;
-  hid: string;
-  label: string;
-}
 
-/** Choose the client property a Google Ads account belongs to. */
+type LinkableAccount = Pick<GoogleAdsAccountRow, "customerId" | "name" | "link">;
+
+/**
+ * Choose the client property a Google Ads account belongs to. With several accounts (the
+ * table's bulk "Link to client"), every one goes to the same property, one call each; the
+ * dialog stays open and lists any that failed.
+ */
 export function LinkAccountDialog({
   account,
+  accounts: many,
   onClose,
+  onDone,
 }: {
-  account: Pick<GoogleAdsAccountRow, "customerId" | "name" | "link">;
+  account?: LinkableAccount;
+  accounts?: LinkableAccount[];
   onClose: () => void;
+  /** after every account was linked */
+  onDone?: () => void;
 }) {
+  const accounts = many ?? (account ? [account] : []);
+  const one = accounts.length === 1 ? accounts[0] : null;
   const queryClient = useQueryClient();
-  // start from the account's own name: it is usually the hotel's
-  const [search, setSearch] = useState(account.name ?? "");
-  const query = useDeferredValue(search.trim());
   const [choice, setChoice] = useState<Choice | null>(null);
-
-  const results = useQuery({
-    queryKey: ["clients", "list", query, "google-ads-link"],
-    queryFn: () => clientsApi.list({ search: query, limit: 8 }),
-    enabled: query.length >= 2,
-  });
+  const [failed, setFailed] = useState<{ name: string; why: string }[]>([]);
 
   const save = useMutation({
-    mutationFn: (c: Choice) => googleAdsApi.link(account.customerId, c.ndid, c.hid),
-    onSuccess: (out, c) => {
+    mutationFn: async (c: Choice) => {
+      const errors: { name: string; why: string }[] = [];
+      let moved = 0;
+      for (const a of accounts) {
+        try {
+          const out = await googleAdsApi.link(a.customerId, c.ndid, c.hid);
+          if (out.movedFrom) moved++;
+        } catch (error) {
+          errors.push({
+            name: a.name ?? formatCustomerId(a.customerId),
+            why: error instanceof Error ? error.message : "Something went wrong",
+          });
+        }
+      }
+      return { errors, moved, done: accounts.length - errors.length };
+    },
+    onSuccess: ({ errors, moved, done }, c) => {
       void queryClient.invalidateQueries({ queryKey: ["google-ads"] });
       void queryClient.invalidateQueries({ queryKey: ["activity"] });
+      if (errors.length) {
+        setFailed(errors);
+        if (done) toast.success(`${done} linked to ${c.label}.`);
+        return;
+      }
       toast.success(
-        `${account.name ?? "Account"} now belongs to ${c.label}.${out.movedFrom ? " The old client no longer sees it." : ""} The first sync is running.`,
+        `${one ? (one.name ?? "Account") : `${done} accounts`} now ${one ? "belongs" : "belong"} to ${c.label}.${moved ? " The old client no longer sees it." : ""} The first sync is running.`,
       );
+      onDone?.();
       onClose();
     },
     onError: (error) => toast.error(error.message),
   });
+
+  const anyLinked = accounts.some((a) => a.link);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {account.link ? "Move" : "Link"} {account.name ?? formatCustomerId(account.customerId)}
+            {one
+              ? `${one.link ? "Move" : "Link"} ${one.name ?? formatCustomerId(one.customerId)}`
+              : `Link ${accounts.length} accounts to one client`}
           </DialogTitle>
           <DialogDescription>
-            The client sees this account&apos;s campaigns and numbers on its Google Ads page. One account belongs to one
-            client.
-            {account.link && " Moving it deletes the current client's copy of the data at once."}
+            The client sees {one ? "this account's" : "these accounts'"} campaigns and numbers on its Google Ads page.
+            One account belongs to one client.
+            {anyLinked && " Moving a linked account deletes the current client's copy of its data at once."}
           </DialogDescription>
         </DialogHeader>
 
-        {account.link && (
+        {one?.link && (
           <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm">
-            Now: <span className="font-medium">{targetLabel(account.link.target)}</span>
+            Now: <span className="font-medium">{targetLabel(one.link.target)}</span>
           </p>
         )}
+        {!one && (
+          <ul className="max-h-28 overflow-y-auto rounded-lg border p-2 text-sm">
+            {accounts.map((a) => (
+              <li key={a.customerId} className="py-0.5">
+                {a.name ?? "Unnamed account"}{" "}
+                <span className="font-mono text-[11px] text-muted-foreground">{formatCustomerId(a.customerId)}</span>
+                {a.link && <span className="text-xs text-muted-foreground"> · now {targetLabel(a.link.target)}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
 
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search hotels by name, domain, email or ndid"
-            aria-label="Search clients"
-            className="pl-8"
-            autoFocus
-          />
-        </div>
+        <PropertyPicker
+          initialSearch={accounts[0]?.name ?? ""}
+          choice={choice}
+          onChoose={setChoice}
+          current={one?.link}
+        />
 
-        <div className="max-h-72 min-h-24 overflow-y-auto rounded-lg border" role="listbox" aria-label="Properties">
-          {query.length < 2 && <p className="p-3 text-sm text-muted-foreground">Type at least two letters.</p>}
-          {query.length >= 2 && results.isPending && <p className="p-3 text-sm text-muted-foreground">Searching…</p>}
-          {results.error && <p className="p-3 text-sm text-destructive">{results.error.message}</p>}
-          {results.data?.items.length === 0 && (
-            <p className="p-3 text-sm text-muted-foreground">No hotel matches. Try part of the name or the ndid.</p>
-          )}
-          {results.data?.items.map((client) => (
-            <div key={client.ndid} className="border-b p-2 last:border-b-0">
-              <p className="flex items-baseline justify-between gap-2 px-1 text-xs font-medium text-muted-foreground">
-                <span>{client.hotelName ?? "Unnamed hotel"}</span>
-                <span className="font-mono text-[10px]">{client.ndid}</span>
-              </p>
-              {client.properties.map((p) => {
-                const label = `${client.hotelName ?? "Hotel"}${p.name && p.name !== client.hotelName ? ` · ${p.name}` : ""}`;
-                const chosen = choice?.ndid === client.ndid && choice.hid === p.hid;
-                const current = account.link?.ndid === client.ndid && account.link.hid === p.hid;
-                return (
-                  <button
-                    key={p.hid}
-                    type="button"
-                    role="option"
-                    aria-selected={chosen}
-                    disabled={current}
-                    onClick={() => setChoice({ ndid: client.ndid, hid: p.hid, label })}
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:cursor-default disabled:opacity-60",
-                      chosen && "bg-brand-navy/10 font-medium text-brand-navy",
-                    )}
-                  >
-                    <Check className={cn("size-4 shrink-0", !chosen && "invisible")} aria-hidden />
-                    <span className="flex-1">
-                      {propertyLabel(p, client.hotelName)}
-                      {current && " (now)"}
-                    </span>
-                    <span className="font-mono text-[11px] text-muted-foreground">{p.hid}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
+        {failed.length > 0 && (
+          <ul className="max-h-32 overflow-y-auto rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-sm">
+            {failed.map((f) => (
+              <li key={f.name} className="py-0.5">
+                <span className="font-medium">{f.name}</span>: {f.why}
+              </li>
+            ))}
+          </ul>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {failed.length ? "Close" : "Cancel"}
           </Button>
           <Button disabled={!choice || save.isPending} onClick={() => choice && save.mutate(choice)}>
             {save.isPending && <Loader2 className="animate-spin" data-icon="inline-start" aria-hidden />}

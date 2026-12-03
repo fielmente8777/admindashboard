@@ -89,6 +89,7 @@ export interface ClientSetup {
   hotelName: string | null;
   hotelEmail: string | null;
   hotelPhone: string | null;
+  marketingEmail?: string | null;
   ownerEmail: string | null;
   properties: PropertySetup[];
 }
