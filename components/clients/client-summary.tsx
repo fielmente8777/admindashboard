@@ -1,20 +1,42 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Bot, Building2, CalendarClock, Check, Copy, CreditCard, ExternalLink, Inbox, Mail, MapPin, Phone, UserRound, UsersRound } from "lucide-react";
+import {
+  Bot,
+  Building2,
+  CalendarClock,
+  Check,
+  Copy,
+  CreditCard,
+  ExternalLink,
+  Inbox,
+  LoaderCircle,
+  Mail,
+  MapPin,
+  Pencil,
+  Phone,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
+import { toast } from "sonner";
 import { useState } from "react";
 
 import { StateBadge } from "@/components/subscriptions/state-badge";
+import { useCan } from "@/components/billing/billing-nav";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clientTeamApi } from "@/lib/api/client-team-api";
-import { clientsApi, type Client } from "@/lib/api/clients-api";
+import { clientsApi, type Client, type ClientChanges } from "@/lib/api/clients-api";
+import { teamPhonesApi } from "@/lib/api/team-phones-api";
 import { daysLeft, formatDay, subscriptionsApi } from "@/lib/api/subscriptions-api";
 import { formatDateTime } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
 
+import { normalizeContact } from "./contact-input";
 import { OpenAccountButton } from "./open-account-button";
 
 function CopyText({ value, label }: { value: string; label: string }) {
@@ -230,8 +252,134 @@ function Row({ icon: Icon, label, value }: { icon: typeof Mail; label: string; v
   );
 }
 
-/** Who to contact and how: the account holder and the hotel's own email and phone. */
+/**
+ * A contact row staff can change in place: pencil → box → Save. Empty saves "not set".
+ * `kind` checks and cleans the value the same way the alert lists do (emails lower-case,
+ * numbers "+<country code><number>", a 10-digit number is taken as Indian).
+ */
+function EditableRow({
+  icon,
+  label,
+  value,
+  kind,
+  hint,
+  canEdit,
+  onSave,
+}: {
+  icon: typeof Mail;
+  label: string;
+  value: string | null | undefined;
+  kind: "email" | "phone";
+  hint?: string;
+  canEdit: boolean;
+  onSave: (value: string) => Promise<unknown>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+  const cleaned = draft.trim() ? normalizeContact(kind, draft) : "";
+  const save = useMutation({
+    mutationFn: () => onSave(cleaned ?? ""),
+    onSuccess: () => {
+      toast.success(cleaned ? `${label} saved` : `${label} cleared`);
+      setEditing(false);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const Icon = icon;
+
+  if (!editing) {
+    return (
+      <div className="group flex items-start gap-3 py-2.5">
+        <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <div className="text-xs text-muted-foreground">{label}</div>
+          <div className="truncate text-sm">{value || <span className="text-muted-foreground">Not set</span>}</div>
+          {hint && <div className="text-[11px] text-muted-foreground">{hint}</div>}
+        </div>
+        {canEdit && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Edit ${label.toLowerCase()}`}
+            title={`Edit ${label.toLowerCase()}`}
+            onClick={() => {
+              setDraft(value ?? "");
+              setEditing(true);
+            }}
+          >
+            <Pencil aria-hidden />
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="flex items-start gap-3 py-2.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (cleaned !== null) save.mutate();
+      }}
+    >
+      <Icon className="mt-2.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <label htmlFor={`edit-${label}`} className="text-xs text-muted-foreground">
+          {label}
+        </label>
+        <Input
+          id={`edit-${label}`}
+          type={kind === "email" ? "email" : "tel"}
+          value={draft}
+          autoFocus
+          placeholder={kind === "email" ? "name@hotel.com" : "+91 98765 43210"}
+          aria-invalid={cleaned === null}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+        />
+        {cleaned === null && (
+          <p className="text-[11px] text-destructive">
+            {kind === "email" ? "Enter a valid email" : "Enter the number with its country code, e.g. +91 98765 43210"}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" disabled={cleaned === null || save.isPending}>
+            {save.isPending && <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />}
+            Save
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/** Who to contact and how: the account holder and the hotel's own email and phone, editable in place. */
 export function AccountCard({ client }: { client: Client }) {
+  const queryClient = useQueryClient();
+  const canEdit = useCan("clients.edit");
+  const ndid = client.ndid;
+
+  const refresh = () => {
+    for (const key of ["one", "team-phones", "hotel-team", "contacts", "notifications", "setup", "activity"])
+      void queryClient.invalidateQueries({ queryKey: key === "setup" ? ["clients", "setup"] : ["clients", key, ndid] });
+    void queryClient.invalidateQueries({ queryKey: ["activity"] });
+  };
+  const saveProfile = async (changes: ClientChanges) => {
+    await clientsApi.update(ndid, changes);
+    refresh();
+  };
+  // the account holder's phone lives on their login (Zucks_users), not on the hotel profile
+  const saveOwnerPhone = async (phone: string) => {
+    const team = await teamPhonesApi.team(ndid);
+    const owner = team.members.find((m) => m.isOwner) ?? team.members.find((m) => m.email === client.owner?.email);
+    if (!owner) throw new Error("This client has no account holder login to change.");
+    await teamPhonesApi.setPhone(ndid, owner.id, phone, false);
+    refresh();
+  };
+
   return (
     <Card className="mb-4">
       <CardHeader>
@@ -252,10 +400,41 @@ export function AccountCard({ client }: { client: Client }) {
             )
           }
         />
-        <Row icon={Phone} label="Account holder's phone" value={client.owner?.phone} />
-        <Row icon={Mail} label="Hotel email" value={client.hotelEmail} />
-        <Row icon={Phone} label="Hotel phone" value={client.hotelPhone} />
-        <Row icon={Inbox} label="Marketing email" value={client.marketingEmail} />
+        <EditableRow
+          icon={Phone}
+          label="Account holder's phone"
+          value={client.owner?.phone}
+          kind="phone"
+          hint="On their login: shown on the hotel dashboard's Team page."
+          canEdit={canEdit && Boolean(client.owner)}
+          onSave={saveOwnerPhone}
+        />
+        <EditableRow
+          icon={Mail}
+          label="Hotel email"
+          value={client.hotelEmail}
+          kind="email"
+          hint="Always gets the email lead alerts that are on."
+          canEdit={canEdit}
+          onSave={(v) => saveProfile({ hotelEmail: v })}
+        />
+        <EditableRow
+          icon={Phone}
+          label="Hotel phone"
+          value={client.hotelPhone}
+          kind="phone"
+          hint="Always gets the WhatsApp lead alerts that are on."
+          canEdit={canEdit}
+          onSave={(v) => saveProfile({ hotelPhone: v })}
+        />
+        <EditableRow
+          icon={Inbox}
+          label="Marketing email"
+          value={client.marketingEmail}
+          kind="email"
+          canEdit={canEdit}
+          onSave={(v) => saveProfile({ marketingEmail: v })}
+        />
         <Row
           icon={CalendarClock}
           label="Onboarded"
