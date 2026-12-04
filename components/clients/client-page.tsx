@@ -40,6 +40,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { ClientActivity } from "./client-activity";
 import { ClientIntegrations } from "./client-integrations";
+import { ClientTradeAccess } from "./client-trade-access";
 import { AccountCard, ClientHeader, ClientKpis, PropertiesGrid } from "./client-summary";
 import { LeadAlertsCard } from "./lead-alerts-card";
 import { ClientTeamCard } from "./team/client-team-card";
@@ -333,6 +334,7 @@ const TABS = [
   { id: "billing", label: "Plan & billing" },
   { id: "alerts", label: "Alerts & reports" },
   { id: "integrations", label: "Ads & pages" },
+  { id: "trade", label: "Trade data" },
   { id: "profile", label: "Profile" },
   { id: "activity", label: "Activity" },
 ] as const;
@@ -444,6 +446,10 @@ export function ClientPage() {
 
         <TabsContent value="integrations">
           <ClientIntegrations client={data} />
+        </TabsContent>
+
+        <TabsContent value="trade">
+          <ClientTradeAccess client={data} />
         </TabsContent>
 
         <TabsContent value="profile">

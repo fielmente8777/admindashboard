@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Check, EyeOff, GitMerge, History, Loader2, Mail, MapPin, Pencil, Phone, RotateCcw, Trash2, User } from "lucide-react";
+import { ArrowLeftRight, Check, EyeOff, GitMerge, History, Loader2, Mail, MailX, MapPin, Pencil, Phone, RotateCcw, Trash2, User } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -96,6 +96,40 @@ function ChangesCard({ partner, onRestore, restoring }: { partner: Partner; onRe
           </ul>
         </div>
       ))}
+    </div>
+  );
+}
+
+const FOUND_BY: Record<string, string> = {
+  bounce: "Bounced in a hotel's campaign",
+  import: "Failed the address check on import",
+  send_check: "Failed the check before sending",
+  directory_check: "Failed the background address check",
+  manual: "Removed",
+};
+
+/** Emails taken off automatically because they can't receive email (newest first). */
+function RemovedEmailsCard({ partner }: { partner: Partner }) {
+  const removed = [...(partner.removedEmails ?? [])].reverse();
+  if (!removed.length) return null;
+  return (
+    <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
+      <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase text-amber-900 dark:text-amber-200">
+        <MailX className="size-3.5" aria-hidden /> Emails removed ({removed.length})
+      </h4>
+      <p className="text-xs text-amber-900/80 dark:text-amber-200/80">
+        Taken off automatically because they can&apos;t receive email. Every hotel now sees this contact without them.
+      </p>
+      <ul className="space-y-1.5">
+        {removed.map((r, i) => (
+          <li key={`${r.email}-${i}`} className="text-xs">
+            <span className="font-medium line-through decoration-amber-700/60">{r.email}</span>
+            <span className="text-muted-foreground"> · {FOUND_BY[r.kind] ?? r.kind} · {at(r.at)}</span>
+            {r.ndid && <span className="text-muted-foreground"> · hotel {r.ndid.slice(0, 8)}…</span>}
+            {r.why && <div className="mt-0.5 break-words text-muted-foreground">{r.why}</div>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -325,6 +359,7 @@ export function ReviewSheet({
                 </ContactCard>
                 {/* keyed by contact: opening a match starts a fresh form */}
                 <SplitContact key={current.id} current={current} matches={related.map((r) => r.partner)} />
+                <RemovedEmailsCard partner={current} />
                 <ChangesCard partner={current} onRestore={() => askRestore(current)} restoring={restore.isPending} />
               </section>
 

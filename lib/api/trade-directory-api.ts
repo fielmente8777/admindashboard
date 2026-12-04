@@ -98,6 +98,16 @@ export interface RelatedPartner {
   sameName: boolean;
 }
 
+export interface RemovedEmail {
+  email: string;
+  why: string;
+  /** bounce = a hotel's campaign bounced; import / send_check = the address check; directory_check = the background check */
+  kind: "bounce" | "import" | "send_check" | "directory_check" | "manual";
+  /** the hotel whose campaign or list found it (null: the background check) */
+  ndid: string | null;
+  at: string;
+}
+
 export interface Partner {
   id: string;
   ref: string | null;
@@ -132,6 +142,8 @@ export interface Partner {
   /** the last change by hand, and the last 30 changes */
   updatedBy: ChangeMark | null;
   edits: PartnerEdit[];
+  /** addresses gian took off because they can't receive email (newest last) */
+  removedEmails?: RemovedEmail[];
   createdAt: string;
   updatedAt: string;
 }
@@ -223,7 +235,13 @@ export interface AccessRecord {
   note: string | null;
   decidedBy: string | null;
   decidedAt: string | null;
+  /** the directory categories this client may use; null = every category */
+  segments: Segment[] | null;
+  /** staff's note when they gave access without a request (requestedBy is null then) */
+  staffNote: string | null;
 }
+
+export type AccessDecision = "approved" | "rejected" | "revoked";
 
 export interface Campaign {
   id: string;
@@ -353,8 +371,28 @@ export class TradeDirectoryApi {
     return this.client.get(`/admin/trade-directory/access${qs({ status })}`);
   }
 
-  decide(ndid: string, status: "approved" | "rejected" | "revoked"): Promise<AccessRecord> {
-    return this.client.put(`/admin/trade-directory/access/${encodeURIComponent(ndid)}`, { status });
+  /** `segments` only with approved: the categories they may use (null = all; left out = keep as before) */
+  decide(ndid: string, status: AccessDecision, segments?: Segment[] | null, note?: string): Promise<AccessRecord> {
+    return this.client.put(`/admin/trade-directory/access/${encodeURIComponent(ndid)}`, {
+      status,
+      ...(segments !== undefined ? { segments } : {}),
+      ...(note ? { note } : {}),
+    });
+  }
+
+  /** one client's access; status "none" when it never asked */
+  accessOf(ndid: string): Promise<AccessRecord> {
+    return this.client.get(`/admin/trade-directory/access/${encodeURIComponent(ndid)}`);
+  }
+
+  /** the same decision for many clients at once (≤500); ones already in that state are skipped */
+  decideMany(ndids: string[], status: AccessDecision): Promise<{ changed: number; skipped: number }> {
+    return this.client.post("/admin/trade-directory/access/bulk", { ndids, status });
+  }
+
+  /** which categories an approved client may use; null = every category */
+  setAccessCategories(ndid: string, segments: Segment[] | null): Promise<AccessRecord> {
+    return this.client.put(`/admin/trade-directory/access/${encodeURIComponent(ndid)}/categories`, { segments });
   }
 
   outreach(ndid?: string): Promise<Campaign[]> {

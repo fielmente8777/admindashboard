@@ -307,6 +307,10 @@ export function describeAction(entry: AuditEntry): string {
       return `Started a Trade Directory ${String(entry.details?.kind ?? "")} import ${String(entry.details?.fileName ?? entry.details?.url ?? "")}`.trim();
     case "trade_directory.access_decided":
       return `Trade Directory access for ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}: ${String(entry.changes?.access?.to ?? "")}`;
+    case "trade_directory.access_categories_changed": {
+      const to = entry.changes?.categories?.to;
+      return `Trade Directory categories for ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}: ${Array.isArray(to) ? to.join(", ") : "every category"}`;
+    }
     case "trade_directory.outreach_cancelled":
       return `Stopped a Trade Directory campaign of ${String(entry.targetId ?? "a client")}`;
     case "email_checks.settings_changed": {
