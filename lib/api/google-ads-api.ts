@@ -149,14 +149,26 @@ export interface AdGroupRow {
   metrics: BreakdownMetrics | null;
 }
 
+export interface Derived {
+  ctr: number;
+  averageCpc: number;
+  conversionRate: number;
+  costPerConversion: number;
+  roas: number;
+}
+
 export interface Performance {
   link: GoogleAdsLink;
   summary: {
     lastActivity: string | null;
     totals: Totals;
-    derived: { ctr: number; averageCpc: number; conversionRate: number; costPerConversion: number; roas: number };
+    derived: Derived;
     series: (Totals & { date: string })[];
   };
+  /** the same number of days just before, for "vs previous period" */
+  previous?: { totals: Totals; derived: Derived; start: string; end: string };
+  /** clicks and impressions by device (MOBILE, DESKTOP, TABLET, …) */
+  devices?: { device: string; clicks: number; impressions: number }[];
   campaigns: Paged<CampaignRow>;
 }
 

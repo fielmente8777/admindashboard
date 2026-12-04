@@ -31,6 +31,8 @@ import {
   type CampaignRow,
 } from "@/lib/api/google-ads-api";
 
+import { AdsDevices, AdsKpis, AdsTrend } from "./ads-analytics";
+import { AdsAccountSwitcher } from "./account-switcher";
 import { CreateCampaignDialog } from "./create-campaign-dialog";
 import { LeadFormsCard } from "./lead-forms-card";
 import { LinkAccountDialog } from "./link-account-dialog";
@@ -45,7 +47,6 @@ const PAGE_SIZE = 25;
 
 const day = (offset: number) => new Date(Date.now() + 330 * 60_000 - offset * 86_400_000).toISOString().slice(0, 10);
 const num = (n: number) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 }).format(n);
-const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 const paused = (status: string | null) => status === "PAUSED";
 
 export function AccountPage() {
@@ -108,9 +109,12 @@ export function AccountPage() {
 
   return (
     <>
-      <Link href="/google-ads" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden /> Google Ads
-      </Link>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Link href="/google-ads" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" aria-hidden /> All Google Ads accounts
+        </Link>
+        <AdsAccountSwitcher customerId={customerId} hotel={link ? targetLabel(link.target) : null} />
+      </div>
       <PageHeader
         title={a.name ?? formatCustomerId(a.customerId)}
         description={`${formatCustomerId(a.customerId)}${currency ? ` · ${currency}` : ""}${a.timeZone ? ` · ${a.timeZone}` : ""}`}
@@ -174,22 +178,10 @@ export function AccountPage() {
             ))}
           </div>
 
-          <div className="mb-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {[
-              { label: "Spend", value: perf ? money(perf.summary.totals.cost, currency) : null },
-              { label: "Clicks", value: perf ? num(perf.summary.totals.clicks) : null },
-              { label: "Impressions", value: perf ? num(perf.summary.totals.impressions) : null },
-              { label: "Conversions", value: perf ? num(perf.summary.totals.conversions) : null },
-              { label: "CTR", value: perf ? pct(perf.summary.derived.ctr) : null },
-              { label: "Avg. CPC", value: perf ? money(perf.summary.derived.averageCpc, currency) : null },
-            ].map((k) => (
-              <div key={k.label} className="rounded-xl border bg-card p-4 shadow-xs">
-                <p className="text-xs font-medium text-muted-foreground">{k.label}</p>
-                <p className="mt-1 text-xl font-bold tracking-tight text-brand-navy tabular-nums">
-                  {k.value ?? <span className="inline-block h-6 w-16 animate-pulse rounded bg-muted" />}
-                </p>
-              </div>
-            ))}
+          <AdsKpis perf={perf} currency={currency} />
+          <div className="mb-2 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <AdsTrend perf={perf} currency={currency} />
+            <AdsDevices perf={perf} />
           </div>
 
           <section className="mb-6 rounded-xl border bg-card shadow-xs" aria-labelledby="gads-campaigns">
