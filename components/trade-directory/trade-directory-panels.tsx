@@ -2,18 +2,32 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Check, Loader2, Square, X } from "lucide-react";
+import { Ban, Check, KeyRound, Loader2, Pencil, Square, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
+import { ClientPickerList } from "@/components/clients/client-picker";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { ClientSummary } from "@/lib/api/clients-api";
 import { LoadFailed, TableLoading } from "@/components/layout/page-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { tradeDirectoryApi, type AccessStatus, type Campaign } from "@/lib/api/trade-directory-api";
+import {
+  tradeDirectoryApi,
+  type AccessDecision,
+  type AccessRecord,
+  type AccessStatus,
+  type Campaign,
+  type Segment,
+} from "@/lib/api/trade-directory-api";
+
+import { AccessCategoriesDialog } from "./access-categories-dialog";
 
 import { useConfirmAction } from "./confirm-action";
 import { ImportCountsView } from "./import-counts";
+import { useCategories } from "./use-categories";
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -70,53 +84,169 @@ export function ImportsPanel() {
 const ACCESS_TABS: { id: AccessStatus | undefined; label: string }[] = [
   { id: "pending", label: "Waiting" },
   { id: "approved", label: "Approved" },
+  { id: "revoked", label: "Revoked" },
   { id: undefined, label: "All" },
 ];
 
-/** Clients who asked to use Eazotel's directory: approve, reject or revoke. */
+type AccessRow = AccessRecord;
+
+/**
+ * Clients who asked to use Eazotel's directory: approve (with the categories they may see),
+ * reject, revoke, change their categories; tick many to revoke or approve them together.
+ */
 export function AccessPanel() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<AccessStatus | undefined>("pending");
   const access = useQuery({ queryKey: ["trade-directory", "access", status ?? "all"], queryFn: () => tradeDirectoryApi.access(status) });
+  const { categories, label: categoryLabel } = useCategories();
+  const selection = useSelection<AccessRow>(500);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["trade-directory", "access"] });
+
   const decide = useMutation({
-    mutationFn: ({ ndid, value }: { ndid: string; value: "approved" | "rejected" | "revoked" }) => tradeDirectoryApi.decide(ndid, value),
+    mutationFn: ({ ndid, value, segments, note }: { ndid: string; value: AccessDecision; segments?: Segment[] | null; note?: string }) =>
+      tradeDirectoryApi.decide(ndid, value, segments, note),
     onSuccess: (r) => {
       toast.success(`${r.hotelName ?? r.ndid}: ${r.status}`);
-      queryClient.invalidateQueries({ queryKey: ["trade-directory", "access"] });
+      setPicking(null);
+      refresh();
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+  const setCategories = useMutation({
+    mutationFn: ({ ndid, segments }: { ndid: string; segments: Segment[] | null }) => tradeDirectoryApi.setAccessCategories(ndid, segments),
+    onSuccess: (r) => {
+      toast.success(`${r.hotelName ?? r.ndid}: categories saved`);
+      setPicking(null);
+      refresh();
     },
     onError: (err: Error) => toast.error(err.message),
   });
   const { confirm, dialog: confirmDialog } = useConfirmAction();
+  /** the categories dialog: approving a client, or changing what an approved one sees */
+  const [picking, setPicking] = useState<{ row: AccessRow; mode: "approve" | "edit"; given?: boolean } | null>(null);
+  /** "Give access": pick a client first (one that never asked, too) */
+  const [choosing, setChoosing] = useState(false);
 
-  /** approve / reject / revoke a hotel's access, after asking */
-  const askDecide = async (a: { ndid: string; hotelName: string | null }, value: "approved" | "rejected" | "revoked") => {
+  /** reject / revoke a hotel's access, after asking */
+  const askDecide = async (a: AccessRow, value: "rejected" | "revoked") => {
     const hotel = a.hotelName ?? a.ndid;
     const text = {
-      approved: { title: `Give ${hotel} access to the directory?`, description: "They can browse Eazotel's directory (contacts masked) and send campaigns to it.", button: "Approve", destructive: false },
-      rejected: { title: `Reject ${hotel}'s request?`, description: "They can't see Eazotel's directory. They can send a new request later.", button: "Reject", destructive: true },
-      revoked: { title: `Turn off ${hotel}'s access?`, description: "Eazotel's directory disappears from their dashboard at once, and they can't include it in new campaigns.", button: "Revoke", destructive: true },
+      rejected: { title: `Reject ${hotel}'s request?`, description: "They can't see Eazotel's directory. They can send a new request later.", button: "Reject" },
+      revoked: { title: `Turn off ${hotel}'s access?`, description: "Eazotel's directory disappears from their dashboard at once, and they can't include it in new campaigns.", button: "Revoke" },
     }[value];
-    if (await confirm({ title: text.title, description: text.description, confirmText: text.button, destructive: text.destructive }))
+    if (await confirm({ title: text.title, description: text.description, confirmText: text.button, destructive: true }))
       decide.mutate({ ndid: a.ndid, value });
   };
+
+  const name = (a: AccessRow) => a.hotelName ?? a.ndid;
+  const bulk = (value: AccessDecision) => async (items: AccessRow[]) => {
+    const r = await tradeDirectoryApi.decideMany(items.map((i) => i.ndid), value);
+    toast.success(`${r.changed} changed${r.skipped ? `, ${r.skipped} already so` : ""}`);
+  };
+  const rows = (access.data?.items ?? []).map((a) => ({ key: a.ndid, item: a }));
 
   return (
     <div className="space-y-3">
       {confirmDialog}
-      <div role="tablist" aria-label="Requests" className="flex w-fit rounded-lg bg-muted p-0.5 text-sm">
-        {ACCESS_TABS.map((t) => (
-          <button
-            key={t.label}
-            type="button"
-            role="tab"
-            aria-selected={status === t.id}
-            onClick={() => setStatus(t.id)}
-            className={cn("rounded-md px-3 py-1.5 font-medium", status === t.id ? "bg-background shadow-sm" : "text-muted-foreground")}
-          >
-            {t.label}
-          </button>
-        ))}
+      {picking && (
+        <AccessCategoriesDialog
+          hotel={name(picking.row)}
+          initial={picking.row.segments}
+          mode={picking.mode}
+          askNote={picking.given}
+          busy={decide.isPending || setCategories.isPending}
+          onClose={() => setPicking(null)}
+          onSave={(segments, note) =>
+            picking.mode === "approve"
+              ? decide.mutate({ ndid: picking.row.ndid, value: "approved", segments, note })
+              : setCategories.mutate({ ndid: picking.row.ndid, segments })
+          }
+        />
+      )}
+      {choosing && (
+        <GiveAccessDialog
+          onClose={() => setChoosing(false)}
+          onPick={async (c) => {
+            setChoosing(false);
+            // start from what it has (a revoked client keeps its old categories)
+            const current = await tradeDirectoryApi.accessOf(c.ndid).catch(() => null);
+            if (current?.status === "approved") {
+              toast.info(`${c.hotelName ?? c.ndid} already has access. Change its categories in the table.`);
+              setStatus("approved");
+              return;
+            }
+            setPicking({
+              row: current ?? ({ ndid: c.ndid, hotelName: c.hotelName, segments: null } as AccessRow),
+              mode: "approve",
+              given: current?.status !== "pending",
+            });
+          }}
+        />
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Requests" className="flex w-fit rounded-lg bg-muted p-0.5 text-sm">
+          {ACCESS_TABS.map((t) => (
+            <button
+              key={t.label}
+              type="button"
+              role="tab"
+              aria-selected={status === t.id}
+              onClick={() => {
+                setStatus(t.id);
+                selection.clear();
+              }}
+              className={cn("rounded-md px-3 py-1.5 font-medium", status === t.id ? "bg-background shadow-sm" : "text-muted-foreground")}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <Button onClick={() => setChoosing(true)}>
+          <KeyRound aria-hidden /> Give access
+        </Button>
       </div>
+      <BulkBar
+        selection={selection}
+        noun="client"
+        name={name}
+        actions={[
+          {
+            id: "revoke",
+            label: "Revoke access",
+            icon: Ban,
+            destructive: true,
+            title: "Revoke access",
+            explain: "Eazotel's directory disappears from their dashboards at once, and they can't use it in new campaigns. Their own contacts stay.",
+            skip: (a) => (a.status === "approved" ? null : "has no access"),
+            run: async () => undefined,
+            runAll: bulk("revoked"),
+            refresh: [["trade-directory", "access"]],
+          },
+          {
+            id: "approve",
+            label: "Approve",
+            icon: Check,
+            title: "Approve access",
+            explain: "They can browse Eazotel's directory (contacts masked). Categories each one had before are kept; new ones get every category — change it per client after.",
+            skip: (a) => (a.status === "approved" ? "already approved" : null),
+            run: async () => undefined,
+            runAll: bulk("approved"),
+            refresh: [["trade-directory", "access"]],
+          },
+          {
+            id: "reject",
+            label: "Reject",
+            icon: X,
+            destructive: true,
+            title: "Reject requests",
+            explain: "They can't see Eazotel's directory. They can send a new request later.",
+            skip: (a) => (a.status === "pending" ? null : "not waiting"),
+            run: async () => undefined,
+            runAll: bulk("rejected"),
+            refresh: [["trade-directory", "access"]],
+          },
+        ]}
+      />
       {access.isPending && <TableLoading />}
       {access.error && <LoadFailed error={access.error} onRetry={() => access.refetch()} />}
       {access.data && (
@@ -124,10 +254,14 @@ export function AccessPanel() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-8">
+                  <SelectAllCheckbox selection={selection} rows={rows} label="Select all clients shown" />
+                </TableHead>
                 <TableHead>Client</TableHead>
                 <TableHead>Asked</TableHead>
                 <TableHead>Note</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Can see</TableHead>
                 <TableHead className="text-right">Decide</TableHead>
               </TableRow>
             </TableHeader>
@@ -135,21 +269,33 @@ export function AccessPanel() {
               {access.data.items.map((a) => (
                 <TableRow key={a.ndid}>
                   <TableCell>
-                    <div className="font-medium">{a.hotelName ?? a.ndid}</div>
+                    <RowCheckbox selection={selection} rowKey={a.ndid} item={a} label={name(a)} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="font-medium">{name(a)}</div>
                     <div className="text-xs text-muted-foreground">
                       {a.ndid} · {a.requestedBy}
                     </div>
                   </TableCell>
-                  <TableCell className="text-sm whitespace-nowrap">{when(a.requestedAt)}</TableCell>
-                  <TableCell className="max-w-64 text-sm">{a.note ?? "—"}</TableCell>
+                  <TableCell className="text-sm whitespace-nowrap">
+                    {a.requestedAt ? when(a.requestedAt) : <span className="text-muted-foreground">Given by staff</span>}
+                  </TableCell>
+                  <TableCell className="max-w-64 text-sm">{a.note ?? a.staffNote ?? "—"}</TableCell>
                   <TableCell>
                     <Badge variant={a.status === "approved" ? "default" : "outline"}>{a.status}</Badge>
                     {a.decidedBy && <div className="mt-1 text-xs text-muted-foreground">by {a.decidedBy}</div>}
                   </TableCell>
+                  <TableCell>
+                    {a.status === "approved" ? (
+                      <CanSeeButton segments={a.segments} total={categories.length} label={categoryLabel} onClick={() => setPicking({ row: a, mode: "edit" })} />
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       {a.status !== "approved" && (
-                        <Button size="sm" onClick={() => askDecide(a, "approved")} disabled={decide.isPending}>
+                        <Button size="sm" onClick={() => setPicking({ row: a, mode: "approve" })} disabled={decide.isPending}>
                           <Check aria-hidden /> Approve
                         </Button>
                       )}
@@ -160,7 +306,7 @@ export function AccessPanel() {
                       )}
                       {a.status === "approved" && (
                         <Button size="sm" variant="outline" onClick={() => askDecide(a, "revoked")}>
-                          Revoke
+                          <Ban aria-hidden /> Revoke
                         </Button>
                       )}
                     </div>
@@ -169,7 +315,7 @@ export function AccessPanel() {
               ))}
               {!access.data.items.length && (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
                     Nothing here.
                   </TableCell>
                 </TableRow>
@@ -179,6 +325,68 @@ export function AccessPanel() {
         </div>
       )}
     </div>
+  );
+}
+
+/** "Give access": choose any client, even one that never asked (its POC or manager asked us). */
+function GiveAccessDialog({ onPick, onClose }: { onPick: (c: ClientSummary) => void; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
+        <DialogHeader className="p-4 pb-3">
+          <DialogTitle>Give a client access</DialogTitle>
+          <DialogDescription>Pick the hotel. Next you choose which categories they see.</DialogDescription>
+        </DialogHeader>
+        <ClientPickerList onPick={onPick} className="border-t" />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * What an approved client may see, in one line: "Every category", or the first two categories
+ * and "+N" (the full list on hover). Click to change it.
+ */
+function CanSeeButton({
+  segments,
+  total,
+  label,
+  onClick,
+}: {
+  segments: Segment[] | null;
+  total: number;
+  label: (key: string) => string;
+  onClick: () => void;
+}) {
+  const every = !segments || (total > 0 && segments.length >= total);
+  const names = (segments ?? []).map(label);
+  const shown = names.slice(0, 2);
+  const more = names.length - shown.length;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={every ? "Every category. Click to change." : `${names.join(", ")}. Click to change.`}
+      className="group inline-flex max-w-72 items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-left text-sm whitespace-nowrap hover:border-border hover:bg-muted"
+    >
+      {every ? (
+        <span>Every category</span>
+      ) : (
+        <>
+          {shown.map((n) => (
+            <Badge key={n} variant="outline" className="shrink-0">
+              {n}
+            </Badge>
+          ))}
+          {more > 0 && (
+            <Badge variant="secondary" className="shrink-0">
+              +{more}
+            </Badge>
+          )}
+        </>
+      )}
+      <Pencil className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
+    </button>
   );
 }
 

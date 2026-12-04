@@ -20,6 +20,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { StateBadge } from "@/components/subscriptions/state-badge";
@@ -36,6 +37,7 @@ import { daysLeft, formatDay, subscriptionsApi } from "@/lib/api/subscriptions-a
 import { formatDateTime } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
 
+import { ClientSwitcher } from "./client-picker";
 import { normalizeContact } from "./contact-input";
 import { OpenAccountButton } from "./open-account-button";
 
@@ -68,6 +70,14 @@ export function ClientHeader({ client }: { client: Client }) {
     enabled: canSeeSubscription,
   });
   const name = client.hotelName ?? "Unnamed hotel";
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // another client, on the same tab
+  const openClient = (ndid: string) => {
+    if (ndid === client.ndid) return;
+    const tab = searchParams.get("tab");
+    router.push(`/clients/${encodeURIComponent(ndid)}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`);
+  };
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
       <div className="flex min-w-0 items-start gap-4">
@@ -85,10 +95,10 @@ export function ClientHeader({ client }: { client: Client }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="truncate text-2xl font-bold tracking-tight text-brand-navy">{name}</h1>
+            <ClientSwitcher currentNdid={client.ndid} onPick={(c) => openClient(c.ndid)} label="Switch to another client" />
             {subscription.data && (
               <StateBadge state={subscription.data.state} staffStop={subscription.data.subscription.staffStop} />
             )}
-            <Badge variant={client.isVerified ? "secondary" : "outline"}>{client.isVerified ? "Verified" : "Not verified"}</Badge>
             {client.trash && <Badge variant="destructive">In the trash</Badge>}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

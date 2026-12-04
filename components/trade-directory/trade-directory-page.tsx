@@ -25,6 +25,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 
@@ -90,7 +91,10 @@ const STATUS_BADGE: Record<PartnerStatus, string> = {
  */
 export function TradeDirectoryPage() {
   const canManage = useAuthStore((s) => s.user?.permissions.includes("trade_directory.manage") ?? false);
-  const [tab, setTab] = useState<Tab>("contacts");
+  const requestedTab = useSearchParams().get("tab");
+  const [tab, setTab] = useState<Tab>(
+    (["contacts", "imports", "access", "outreach", "categories"] as Tab[]).includes(requestedTab as Tab) ? (requestedTab as Tab) : "contacts",
+  );
   const access = useQuery({
     queryKey: ["trade-directory", "access", "pending"],
     queryFn: () => tradeDirectoryApi.access("pending"),
