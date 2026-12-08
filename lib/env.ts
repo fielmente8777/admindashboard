@@ -6,4 +6,8 @@ export const env = {
   hotelDashboardUrl: (
     process.env.NEXT_PUBLIC_HOTEL_DASHBOARD_URL ?? ""
   ).replace(/\/+$/, ""),
+  /** the guest booking page (bookingengine repo): links to a property's booking page */
+  bookingEngineUrl: (
+    process.env.NEXT_PUBLIC_BOOKING_ENGINE_URL || "https://engine.eazotel.com"
+  ).replace(/\/+$/, ""),
 };
