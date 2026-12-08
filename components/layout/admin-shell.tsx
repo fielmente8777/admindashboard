@@ -11,6 +11,8 @@ import {
   LogOut,
   MailCheck,
   Megaphone,
+  Package,
+  SearchCheck,
   Receipt,
   Sparkles,
   type LucideIcon,
@@ -54,6 +56,18 @@ const NAV_ITEMS: NavItem[] = [
     href: "/clients",
     label: "Clients",
     icon: Building2,
+    permission: "clients.view",
+  },
+  {
+    href: "/products",
+    label: "Products",
+    icon: Package,
+    permission: "clients.view",
+  },
+  {
+    href: "/hotel-search",
+    label: "Hotel search",
+    icon: SearchCheck,
     permission: "clients.view",
   },
   {
