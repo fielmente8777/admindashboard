@@ -313,6 +313,19 @@ export function describeAction(entry: AuditEntry): string {
     }
     case "trade_directory.outreach_cancelled":
       return `Stopped a Trade Directory campaign of ${String(entry.targetId ?? "a client")}`;
+    case "client.booking_engine_changed":
+      return `Changed the booking engine settings of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}${entry.details?.property ? ` (${String(entry.details.property)})` : ""}`;
+    case "client.products_changed": {
+      const added = (entry.details?.added as string[] | undefined) ?? [];
+      const removed = (entry.details?.removed as string[] | undefined) ?? [];
+      const parts = [added.length ? `ticked ${added.join(", ")}` : "", removed.length ? `unticked ${removed.join(", ")}` : ""].filter(Boolean);
+      return `Products record of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}: ${parts.join("; ") || "note changed"}`;
+    }
+    case "booking_engine.listing_changed": {
+      const to = String(entry.changes?.mode?.to ?? "");
+      const what = to === "show" ? "always shown" : to === "hide" ? "always hidden" : "back to the default";
+      return `${String(entry.details?.hotelName ?? entry.targetId ?? "A property")} in the booking engine hotel search: ${what}`;
+    }
     case "email_checks.settings_changed": {
       const switched = entry.changes?.enabled?.to;
       return switched === true
