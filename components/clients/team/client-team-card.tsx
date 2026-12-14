@@ -40,7 +40,10 @@ import {
   WELCOME_OUTCOME_TEXT,
   type ClientTeamPage,
   type HotelTeamMember,
+  type SeatCount,
+  type TeamSeats,
 } from "@/lib/api/client-team-api";
+import { rupees } from "@/lib/api/billing-api";
 import { formatDateTime } from "@/lib/format";
 
 import { BulkAddDialog } from "./bulk-add-dialog";
@@ -168,6 +171,7 @@ export function ClientTeamCard({ ndid }: { ndid: string }) {
             />
           </div>
         )}
+        {team.data && <SeatsLine seats={team.data.seats} />}
       </CardHeader>
 
       <CardContent className="space-y-3">
@@ -279,6 +283,30 @@ export function ClientTeamCard({ ndid }: { ndid: string }) {
   );
 }
 
+const seatText = ({ allowed, used }: SeatCount, noun: string) =>
+  allowed < 0 ? `${used} ${noun} (unlimited)` : `${used} of ${allowed} ${noun}`;
+
+/** What the plan pays for next to who is on the team. Staff can go over it; the hotel can't. */
+function SeatsLine({ seats }: { seats: TeamSeats }) {
+  if (!seats.enforced) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        No plan bought on the plans page (trial, older plan or ended), so the hotel can add users freely.
+      </p>
+    );
+  }
+  const over = (s: SeatCount) => s.allowed >= 0 && s.used > s.allowed;
+  const anyOver = over(seats.full) || over(seats.frontDesk);
+  return (
+    <p className={cn("rounded-lg px-3 py-2 text-xs", anyOver ? "bg-amber-50 text-amber-800" : "bg-muted/60 text-muted-foreground")}>
+      <span className="font-medium">{seats.planName ?? "Plan"}</span> pays for {seatText(seats.full, "full users")} ·{" "}
+      {seatText(seats.frontDesk, "front-desk users")}. One more costs {rupees(seats.extraUserPrice)} (full)
+      {seats.frontDeskUserPrice > 0 ? ` or ${rupees(seats.frontDeskUserPrice)} (front desk)` : ""} a month on the hotel&apos;s plans page.
+      {anyOver && " The team is over the plan: the hotel can't add more until it buys users. You still can."}
+    </p>
+  );
+}
+
 function Stat({ label, value, tone, hint }: { label: string; value: number; tone?: "warn"; hint?: string }) {
   return (
     <div
@@ -342,6 +370,8 @@ function MemberRow({
                 <Badge>Owner</Badge>
               ) : member.isAdmin ? (
                 <Badge variant="secondary">Admin</Badge>
+              ) : member.kind === "front_desk" ? (
+                <Badge variant="outline">Front desk</Badge>
               ) : null}
               {!member.isActive && <Badge variant="outline">Turned off</Badge>}
             </div>

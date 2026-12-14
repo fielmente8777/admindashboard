@@ -529,13 +529,49 @@ function PlanFields({
   );
 }
 
+// Users bought on top of the plan, as on the hotel's plans page.
+function UserFields({ users, onChange }: { users: Users; onChange: (users: Users) => void }) {
+  const count = (text: string) => Math.min(500, Math.max(0, Math.floor(Number(text) || 0)));
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field>
+        <FieldLabel htmlFor="zoho-extra-users">Extra full users</FieldLabel>
+        <Input
+          id="zoho-extra-users"
+          type="number"
+          min={0}
+          max={500}
+          value={users.seats}
+          onChange={(e) => onChange({ ...users, seats: count(e.target.value) })}
+        />
+        <FieldDescription>On top of the users the plan includes.</FieldDescription>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="zoho-front-desk-users">Front-desk users</FieldLabel>
+        <Input
+          id="zoho-front-desk-users"
+          type="number"
+          min={0}
+          max={500}
+          value={users.frontDeskSeats}
+          onChange={(e) => onChange({ ...users, frontDeskSeats: count(e.target.value) })}
+        />
+      </Field>
+    </div>
+  );
+}
+
+type Users = { seats: number; frontDeskSeats: number };
+const NO_USERS: Users = { seats: 0, frontDeskSeats: 0 };
+
 function ApplyDialog({ invoice, onClose }: { invoice: ZohoInvoice; onClose: () => void }) {
   const invalidate = useInvalidate();
   const [client, setClient] = useState<Client | null>(invoice.ndid ? { ndid: invoice.ndid, hotelName: invoice.hotelName } : null);
   const [planId, setPlanId] = useState(invoice.suggestion?.planId ?? "");
   const [months, setMonths] = useState(invoice.suggestion?.cycleMonths ?? 12);
+  const [users, setUsers] = useState<Users>(NO_USERS);
   const apply = useMutation({
-    mutationFn: () => zohoApi.apply(invoice.invoiceId, { ndid: client!.ndid, planId, cycleMonths: months, addonCodes: [], seats: 0 }),
+    mutationFn: () => zohoApi.apply(invoice.invoiceId, { ndid: client!.ndid, planId, cycleMonths: months, addonCodes: [], ...users }),
     onSuccess: () => {
       invalidate();
       toast.success(`${client?.hotelName ?? "The client"}'s plan was renewed for invoice ${invoice.number}`);
@@ -560,6 +596,7 @@ function ApplyDialog({ invoice, onClose }: { invoice: ZohoInvoice; onClose: () =
             {!invoice.ndid && <FieldDescription>This Zoho customer gets linked to the client, so the next invoice is prefilled.</FieldDescription>}
           </Field>
           <PlanFields planId={planId} months={months} onPlan={setPlanId} onMonths={setMonths} />
+          <UserFields users={users} onChange={setUsers} />
           {invoice.suggestion && (
             <p className="text-xs text-muted-foreground">
               Suggested from their current plan ({invoice.suggestion.planName}) and the amount: {invoice.suggestion.cycleMonths} months.
@@ -585,6 +622,7 @@ function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
   const [client, setClient] = useState<Client | null>(null);
   const [planId, setPlanId] = useState("");
   const [months, setMonths] = useState(12);
+  const [users, setUsers] = useState<Users>(NO_USERS);
   const [emails, setEmails] = useState("");
   const [made, setMade] = useState<ZohoMadeInvoice | null>(null);
   const create = useMutation({
@@ -593,7 +631,7 @@ function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
         planId,
         cycleMonths: months,
         addonCodes: [],
-        seats: 0,
+        ...users,
         offerCode: null,
         emailTo: emails.split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean),
       }),
@@ -637,6 +675,7 @@ function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
               <ClientPicker value={client} onChange={setClient} />
             </Field>
             <PlanFields planId={planId} months={months} onPlan={setPlanId} onMonths={setMonths} />
+            <UserFields users={users} onChange={setUsers} />
             <Field>
               <FieldLabel htmlFor="zi-emails">Zoho emails it to</FieldLabel>
               <Input id="zi-emails" value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="accounts@hotel.com" />

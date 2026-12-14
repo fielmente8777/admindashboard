@@ -33,6 +33,7 @@ export function InvoiceDetailsCard({ settings, canManage }: { settings: BillingS
       billingApi.saveSettings({
         gstPercent: settings.gstPercent,
         seatPrice: settings.seatPrice,
+        frontDeskSeatPrice: settings.frontDeskSeatPrice,
         trialDays: settings.trialDays,
         cycles: settings.cycles,
         invoice: form,

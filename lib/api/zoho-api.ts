@@ -64,7 +64,9 @@ export interface ZohoApplyChoice {
   planId: string;
   cycleMonths: number;
   addonCodes: string[];
+  /** extra full users on top of the plan's own */
   seats: number;
+  frontDeskSeats: number;
 }
 
 export interface ZohoMadeInvoice {

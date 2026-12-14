@@ -43,7 +43,27 @@ export interface HotelTeamMember {
   /** nexon's text, "2026-11-30 10:15:30.123456" (UTC) */
   createdAt: string | null;
   locations: MemberLocation[];
+  /** front_desk = only front desk and reservations on every property: the cheaper user */
+  kind: "full" | "front_desk";
   welcomeEmail: WelcomeEmailState | null;
+}
+
+/** -1 = unlimited */
+export interface SeatCount {
+  allowed: number;
+  used: number;
+}
+
+/** Users the plan pays for next to users on the team. The hotel's dashboard holds them to it; staff are not. */
+export interface TeamSeats {
+  /** false: trial, no plan bought on the plans page, or ended */
+  enforced: boolean;
+  planName: string | null;
+  full: SeatCount;
+  frontDesk: SeatCount;
+  /** rupees per month for one more */
+  extraUserPrice: number;
+  frontDeskUserPrice: number;
 }
 
 export interface ClientTeamPage {
@@ -52,8 +72,11 @@ export interface ClientTeamPage {
   /** the properties you can give access to */
   properties: ClientProperty[];
   areas: AccessArea[];
+  /** a member with only these areas is a front-desk user */
+  frontDeskAreas: string[];
   maxRows: number;
   members: HotelTeamMember[];
+  seats: TeamSeats;
 }
 
 export interface LocationInput {

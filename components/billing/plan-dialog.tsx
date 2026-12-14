@@ -12,7 +12,16 @@ import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/co
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { billingApi, type CatalogueApp, type CataloguePlan, type PlanInput, type SupportLevel } from "@/lib/api/billing-api";
+import {
+  billingApi,
+  limitText,
+  rupees,
+  type BillingSettings,
+  type CatalogueApp,
+  type CataloguePlan,
+  type PlanInput,
+  type SupportLevel,
+} from "@/lib/api/billing-api";
 
 const SUPPORT = [
   { value: "none", label: "No support" },
@@ -28,7 +37,7 @@ const EMPTY: PlanInput = {
   price: 0,
   includedApps: [],
   highlights: [],
-  limits: { teamMembers: 3, properties: 1, aiCreditsMonthly: 100, maxLeadsPerMonth: -1 },
+  limits: { teamMembers: 1, properties: 1, aiCreditsPerUser: 100, aiCreditsMonthly: 0, maxLeadsPerMonth: -1 },
   support: "standard",
   isPublic: true,
   isCustom: false,
@@ -39,19 +48,36 @@ const EMPTY: PlanInput = {
   isActive: true,
   featured: false,
   sortOrder: 100,
+  extraUserPrice: null,
+  frontDeskUserPrice: null,
 };
 
-const LIMITS: { key: keyof PlanInput["limits"]; label: string }[] = [
-  { key: "teamMembers", label: "Team members" },
+// aiCreditsMonthly is not here: the server works it out (per user × included users)
+const LIMITS: { key: Exclude<keyof PlanInput["limits"], "aiCreditsMonthly">; label: string }[] = [
+  { key: "teamMembers", label: "Full users included" },
   { key: "properties", label: "Properties" },
-  { key: "aiCreditsMonthly", label: "AI credits / month" },
+  { key: "aiCreditsPerUser", label: "AI credits / user / month" },
   { key: "maxLeadsPerMonth", label: "Leads / month" },
 ];
+
+// "" in the box = null = the price in the billing settings
+const priceText = (value: number | null) => (value === null ? "" : String(value));
+const priceValue = (text: string) => (text.trim() === "" ? null : Math.max(0, Number(text)));
 
 const lines = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 
 /** Creates a plan when `plan` is null, otherwise edits it. */
-export function PlanDialog({ plan, apps, onClose }: { plan: CataloguePlan | null; apps: CatalogueApp[]; onClose: () => void }) {
+export function PlanDialog({
+  plan,
+  apps,
+  settings,
+  onClose,
+}: {
+  plan: CataloguePlan | null;
+  apps: CatalogueApp[];
+  settings: BillingSettings;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<PlanInput>(() => {
     if (!plan) return EMPTY;
@@ -59,11 +85,19 @@ export function PlanDialog({ plan, apps, onClose }: { plan: CataloguePlan | null
   });
   const [highlights, setHighlights] = useState(form.highlights.join("\n"));
   const [visibleTo, setVisibleTo] = useState(form.visibleTo.join("\n"));
+  const [extraUserPrice, setExtraUserPrice] = useState(priceText(form.extraUserPrice ?? null));
+  const [frontDeskUserPrice, setFrontDeskUserPrice] = useState(priceText(form.frontDeskUserPrice ?? null));
   const set = <K extends keyof PlanInput>(key: K, value: PlanInput[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...form, highlights: lines(highlights), visibleTo: lines(visibleTo) };
+      const body = {
+        ...form,
+        highlights: lines(highlights),
+        visibleTo: lines(visibleTo),
+        extraUserPrice: priceValue(extraUserPrice),
+        frontDeskUserPrice: priceValue(frontDeskUserPrice),
+      };
       return plan ? billingApi.updatePlan(plan.id, body) : billingApi.createPlan(body);
     },
     onSuccess: (saved) => {
@@ -74,6 +108,8 @@ export function PlanDialog({ plan, apps, onClose }: { plan: CataloguePlan | null
     onError: (error) => toast.error(error.message),
   });
 
+  const { teamMembers, aiCreditsPerUser } = form.limits;
+  const monthlyCredits = teamMembers < 0 || aiCreditsPerUser < 0 ? -1 : teamMembers * aiCreditsPerUser;
   const includedTotal = apps.filter((a) => form.includedApps.includes(a.code)).reduce((sum, a) => sum + a.price, 0);
 
   return (
@@ -137,7 +173,10 @@ export function PlanDialog({ plan, apps, onClose }: { plan: CataloguePlan | null
 
           <FieldSet>
             <FieldLegend variant="label">Limits</FieldLegend>
-            <FieldDescription>-1 means unlimited. Extra team seats can be bought on top.</FieldDescription>
+            <FieldDescription>
+              -1 means unlimited. Full users count the admin. AI credits each month: {limitText(monthlyCredits)} for the included
+              users, and each extra full user bought brings {limitText(aiCreditsPerUser)} more.
+            </FieldDescription>
             <div className="grid gap-3 sm:grid-cols-4">
               {LIMITS.map(({ key, label }) => (
                 <Field key={key}>
@@ -153,6 +192,43 @@ export function PlanDialog({ plan, apps, onClose }: { plan: CataloguePlan | null
                   />
                 </Field>
               ))}
+            </div>
+          </FieldSet>
+
+          <FieldSet>
+            <FieldLegend variant="label">Users bought on top</FieldLegend>
+            <FieldDescription>
+              Per user per month, before GST. Leave empty for the price in the billing settings. A front-desk user only gets
+              front desk and reservations.
+            </FieldDescription>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="plan-extra-user" className="text-xs">
+                  Extra full user (₹)
+                </FieldLabel>
+                <Input
+                  id="plan-extra-user"
+                  type="number"
+                  min={0}
+                  placeholder={`${rupees(settings.seatPrice)} (settings)`}
+                  value={extraUserPrice}
+                  onChange={(e) => setExtraUserPrice(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="plan-front-desk-user" className="text-xs">
+                  Front-desk user (₹)
+                </FieldLabel>
+                <Input
+                  id="plan-front-desk-user"
+                  type="number"
+                  min={0}
+                  placeholder={`${rupees(settings.frontDeskSeatPrice)} (settings)`}
+                  value={frontDeskUserPrice}
+                  onChange={(e) => setFrontDeskUserPrice(e.target.value)}
+                />
+                <FieldDescription>0 = as many as the hotel wants, included.</FieldDescription>
+              </Field>
             </div>
           </FieldSet>
 

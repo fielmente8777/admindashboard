@@ -3,8 +3,12 @@ import type { ApiClient } from "./api-client";
 
 /** -1 means unlimited. */
 export interface PlanLimits {
+  /** full users the plan includes, the admin counted */
   teamMembers: number;
   properties: number;
+  /** AI credits each full user brings per month */
+  aiCreditsPerUser: number;
+  /** written by the server: aiCreditsPerUser × teamMembers (-1 when either is unlimited) */
   aiCreditsMonthly: number;
   maxLeadsPerMonth: number;
 }
@@ -31,6 +35,10 @@ export interface CataloguePlan {
   isActive: boolean;
   featured: boolean;
   sortOrder: number;
+  /** rupees per extra full user per month; null = the settings' seatPrice */
+  extraUserPrice: number | null;
+  /** rupees per front-desk user per month; null = the settings' frontDeskSeatPrice, 0 = included */
+  frontDeskUserPrice: number | null;
   updatedAt: string | null;
 }
 
@@ -42,6 +50,8 @@ export interface CatalogueApp {
   name: string;
   description: string;
   price: number;
+  /** other app codes buying this one also turns on (Integrations → wordpress_webhook) */
+  grants: string[];
   isActive: boolean;
   sortOrder: number;
 }
@@ -72,14 +82,17 @@ export interface BillingSettings {
   invoice: InvoiceSeller;
   currency: string;
   gstPercent: number;
+  /** per extra full user per month */
   seatPrice: number;
+  /** per front-desk user per month */
+  frontDeskSeatPrice: number;
   trialDays: number;
   cycles: BillingCycle[];
   updatedAt: string | null;
   updatedBy: string | null;
 }
 
-export type SettingsInput = Pick<BillingSettings, "gstPercent" | "seatPrice" | "trialDays" | "cycles"> & {
+export type SettingsInput = Pick<BillingSettings, "gstPercent" | "seatPrice" | "frontDeskSeatPrice" | "trialDays" | "cycles"> & {
   invoice?: Partial<InvoiceSeller>;
 };
 
@@ -173,7 +186,8 @@ export interface Payment {
   /** "gian-new" for the new checkout; null for gian's older one */
   source: string | null;
   kind: PurchaseKind | "auto_renew" | null;
-  terms: { planCode: string; cycleMonths: number; addonCodes: string[]; seats: number } | null;
+  /** seats = extra full users; frontDeskSeats is missing on payments made before front-desk users */
+  terms: { planCode: string; cycleMonths: number; addonCodes: string[]; seats: number; frontDeskSeats?: number } | null;
   offerCode: string | null;
   periodStart: string | null;
   periodEnd: string | null;
