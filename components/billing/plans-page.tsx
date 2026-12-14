@@ -11,7 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -65,7 +66,13 @@ export function PlansPage() {
         <div className="space-y-6">
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {catalogue.data.plans.map((plan) => (
-              <PlanCard key={plan.id} plan={plan} apps={catalogue.data.apps} onEdit={canManage ? () => setEditingPlan(plan) : undefined} />
+              <PlanCard
+                key={plan.id}
+                plan={plan}
+                apps={catalogue.data.apps}
+                settings={catalogue.data.settings}
+                onEdit={canManage ? () => setEditingPlan(plan) : undefined}
+              />
             ))}
           </div>
 
@@ -126,6 +133,7 @@ export function PlansPage() {
                     <TableHead>App</TableHead>
                     <TableHead>Code</TableHead>
                     <TableHead>Included in</TableHead>
+                    <TableHead>Also turns on</TableHead>
                     <TableHead className="text-right">Price</TableHead>
                     <TableHead>Status</TableHead>
                     {canManage && <TableHead className="w-12" />}
@@ -146,6 +154,9 @@ export function PlansPage() {
                       <TableCell className="font-mono text-xs">{app.code}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {catalogue.data.plans.filter((p) => p.isActive && p.includedApps.includes(app.code)).map((p) => p.name).join(", ") || "—"}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {app.grants.map((code) => catalogue.data.apps.find((a) => a.code === code)?.name ?? code).join(", ") || "—"}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{rupees(app.price)}</TableCell>
                       <TableCell>{app.isActive ? <Badge className="bg-emerald-50 text-emerald-700">Available</Badge> : <Badge variant="outline">Hidden</Badge>}</TableCell>
@@ -170,15 +181,34 @@ export function PlansPage() {
       )}
 
       {editingPlan && catalogue.data && (
-        <PlanDialog plan={editingPlan === "new" ? null : editingPlan} apps={catalogue.data.apps} onClose={() => setEditingPlan(null)} />
+        <PlanDialog
+          plan={editingPlan === "new" ? null : editingPlan}
+          apps={catalogue.data.apps}
+          settings={catalogue.data.settings}
+          onClose={() => setEditingPlan(null)}
+        />
       )}
-      {editingApp && <AppDialog app={editingApp === "new" ? null : editingApp} onClose={() => setEditingApp(null)} />}
+      {editingApp && catalogue.data && (
+        <AppDialog app={editingApp === "new" ? null : editingApp} apps={catalogue.data.apps} onClose={() => setEditingApp(null)} />
+      )}
     </>
   );
 }
 
-function PlanCard({ plan, apps, onEdit }: { plan: CataloguePlan; apps: CatalogueApp[]; onEdit?: () => void }) {
+function PlanCard({
+  plan,
+  apps,
+  settings,
+  onEdit,
+}: {
+  plan: CataloguePlan;
+  apps: CatalogueApp[];
+  settings: BillingSettings;
+  onEdit?: () => void;
+}) {
   const included = apps.filter((a) => plan.includedApps.includes(a.code));
+  const extraUser = plan.extraUserPrice ?? settings.seatPrice;
+  const frontDesk = plan.frontDeskUserPrice ?? settings.frontDeskSeatPrice;
   return (
     <Card className={cn(!plan.isActive && "opacity-60", plan.featured && "ring-2 ring-brand-orange/40")}>
       <CardHeader>
@@ -219,12 +249,22 @@ function PlanCard({ plan, apps, onEdit }: { plan: CataloguePlan; apps: Catalogue
           </ul>
         </div>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-          <dt className="text-muted-foreground">Team members</dt>
+          <dt className="text-muted-foreground">Full users included</dt>
           <dd className="text-right">{limitText(plan.limits.teamMembers)}</dd>
+          <dt className="text-muted-foreground">Extra full user</dt>
+          <dd className="text-right">
+            {plan.limits.teamMembers < 0 ? "—" : `${rupees(extraUser)} / mo`}
+            {plan.extraUserPrice === null ? "" : " (own)"}
+          </dd>
+          <dt className="text-muted-foreground">Front-desk user</dt>
+          <dd className="text-right">
+            {frontDesk === 0 ? "Included" : `${rupees(frontDesk)} / mo`}
+            {plan.frontDeskUserPrice === null ? "" : " (own)"}
+          </dd>
           <dt className="text-muted-foreground">Properties</dt>
           <dd className="text-right">{limitText(plan.limits.properties)}</dd>
-          <dt className="text-muted-foreground">AI credits / mo</dt>
-          <dd className="text-right">{limitText(plan.limits.aiCreditsMonthly)}</dd>
+          <dt className="text-muted-foreground">AI credits / user / mo</dt>
+          <dd className="text-right">{limitText(plan.limits.aiCreditsPerUser)}</dd>
           <dt className="text-muted-foreground">Support</dt>
           <dd className="text-right capitalize">{plan.support}</dd>
         </dl>
@@ -233,20 +273,22 @@ function PlanCard({ plan, apps, onEdit }: { plan: CataloguePlan; apps: Catalogue
   );
 }
 
-function AppDialog({ app, onClose }: { app: CatalogueApp | null; onClose: () => void }) {
+function AppDialog({ app, apps, onClose }: { app: CatalogueApp | null; apps: CatalogueApp[]; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState({
     code: app?.code ?? "",
     name: app?.name ?? "",
     description: app?.description ?? "",
     price: app?.price ?? 500,
+    grants: app?.grants ?? [],
     isActive: app?.isActive ?? true,
     sortOrder: app?.sortOrder ?? 100,
   });
+  const others = apps.filter((a) => a.code !== form.code);
   const save = useMutation({
     mutationFn: () => {
-      const { name, description, price, isActive, sortOrder } = form;
-      return app ? billingApi.updateApp(app.id, { name, description, price, isActive, sortOrder }) : billingApi.createApp(form);
+      const { name, description, price, grants, isActive, sortOrder } = form;
+      return app ? billingApi.updateApp(app.id, { name, description, price, grants, isActive, sortOrder }) : billingApi.createApp(form);
     },
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ["billing"] });
@@ -294,6 +336,26 @@ function AppDialog({ app, onClose }: { app: CatalogueApp | null; onClose: () => 
               <Input id="app-order" type="number" min={0} value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })} />
             </Field>
           </div>
+          {others.length > 0 && (
+            <FieldSet>
+              <FieldLegend variant="label">Also turns on</FieldLegend>
+              <FieldDescription>Apps a hotel gets with this one at no extra cost (Integrations turns on the WordPress webhook).</FieldDescription>
+              <div className="grid max-h-40 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                {others.map((other) => (
+                  <label key={other.id} className="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
+                    <Checkbox
+                      checked={form.grants.includes(other.code)}
+                      onCheckedChange={(checked) =>
+                        setForm({ ...form, grants: checked ? [...form.grants, other.code] : form.grants.filter((c) => c !== other.code) })
+                      }
+                    />
+                    <span className="min-w-0 flex-1 truncate">{other.name}</span>
+                    {!other.isActive && <span className="text-xs text-muted-foreground">hidden</span>}
+                  </label>
+                ))}
+              </div>
+            </FieldSet>
+          )}
           <Toggle label="Available" hint="Off: hotels can't add it any more" checked={form.isActive} onChange={(v) => setForm({ ...form, isActive: v })} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
@@ -318,7 +380,13 @@ function SettingsCard({ settings, canManage }: { settings: BillingSettings; canM
 
   const save = useMutation({
     mutationFn: () =>
-      billingApi.saveSettings({ gstPercent: form.gstPercent, seatPrice: form.seatPrice, trialDays: form.trialDays, cycles: form.cycles }),
+      billingApi.saveSettings({
+        gstPercent: form.gstPercent,
+        seatPrice: form.seatPrice,
+        frontDeskSeatPrice: form.frontDeskSeatPrice,
+        trialDays: form.trialDays,
+        cycles: form.cycles,
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["billing"] });
       toast.success("Billing settings saved");
@@ -329,21 +397,34 @@ function SettingsCard({ settings, canManage }: { settings: BillingSettings; canM
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Billing cycles, GST and seats</CardTitle>
+        <CardTitle>Billing cycles, GST and users</CardTitle>
         <CardDescription>
           A longer cycle earns its discount on the whole amount.
           {settings.updatedAt && ` Last saved ${formatDateTime(settings.updatedAt)}${settings.updatedBy ? ` by ${settings.updatedBy}` : ""}.`}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Field>
             <FieldLabel htmlFor="gst">GST %</FieldLabel>
             <Input id="gst" type="number" min={0} max={50} disabled={!canManage} value={form.gstPercent} onChange={(e) => setForm({ ...form, gstPercent: Number(e.target.value) })} />
           </Field>
           <Field>
-            <FieldLabel htmlFor="seat">Extra team seat (₹ / month)</FieldLabel>
+            <FieldLabel htmlFor="seat">Extra full user (₹ / month)</FieldLabel>
             <Input id="seat" type="number" min={0} disabled={!canManage} value={form.seatPrice} onChange={(e) => setForm({ ...form, seatPrice: Number(e.target.value) })} />
+            <FieldDescription>Unless a plan sets its own.</FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="front-desk-seat">Front-desk user (₹ / month)</FieldLabel>
+            <Input
+              id="front-desk-seat"
+              type="number"
+              min={0}
+              disabled={!canManage}
+              value={form.frontDeskSeatPrice}
+              onChange={(e) => setForm({ ...form, frontDeskSeatPrice: Number(e.target.value) })}
+            />
+            <FieldDescription>Front desk and reservations only.</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="trial">Free trial (days)</FieldLabel>

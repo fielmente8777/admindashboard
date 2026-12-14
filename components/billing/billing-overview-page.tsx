@@ -295,6 +295,8 @@ export function PaymentsTable({ ndid, title = "Payments" }: { ndid?: string; tit
                         {p.planCode ?? "—"}
                         {p.terms ? ` · ${p.terms.cycleMonths} mo` : ""}
                         {p.terms?.addonCodes.length ? ` · +${p.terms.addonCodes.length} apps` : ""}
+                        {p.terms?.seats ? ` · +${p.terms.seats} users` : ""}
+                        {p.terms?.frontDeskSeats ? ` · ${p.terms.frontDeskSeats} front desk` : ""}
                       </span>
                       <span className="block text-xs text-muted-foreground">
                         {p.kind ? KIND_LABELS[p.kind] : "Old checkout"}
