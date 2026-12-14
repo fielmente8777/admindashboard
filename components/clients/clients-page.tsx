@@ -2,8 +2,9 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
-import { BellRing, LoaderCircle, PhoneOff } from "lucide-react";
+import { BellRing, Briefcase, LoaderCircle, PhoneOff } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 
 import { useCan } from "@/components/billing/billing-nav";
@@ -14,6 +15,8 @@ import {
 } from "@/components/layout/page-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { businessCategoriesApi } from "@/lib/api/business-categories-api";
 import {
   Table,
   TableBody,
@@ -40,11 +43,26 @@ export function ClientsPage() {
   const [search, setSearch] = useState("");
   const applySearch = useCallback((term: string) => setSearch(term), []);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // "all", a category code, or "none" (no category chosen)
+  // a link from the categories screen opens the list filtered (?category=<code>)
+  const [category, setCategory] = useState(useSearchParams().get("category") ?? "all");
+  const categories = useQuery({ queryKey: ["business-categories"], queryFn: () => businessCategoriesApi.list() });
+  const categoryName = new Map((categories.data?.categories ?? []).map((c) => [c.code, c.name]));
+  const categoryItems = [
+    { value: "all", label: "All categories" },
+    ...(categories.data?.categories ?? []).map((c) => ({ value: c.code, label: `${c.name} (${c.clients})` })),
+    { value: "none", label: `Not chosen (${categories.data?.withoutCategory ?? 0})` },
+  ];
 
   const clients = useInfiniteQuery({
-    queryKey: ["clients", "list", view, search],
+    queryKey: ["clients", "list", view, search, category],
     queryFn: ({ pageParam }) =>
-      clientsApi.list({ search, after: pageParam, kind: view === "test" ? "test" : "clients" }),
+      clientsApi.list({
+        search,
+        after: pageParam,
+        kind: view === "test" ? "test" : "clients",
+        ...(category === "all" ? {} : { businessCategory: category }),
+      }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: view !== "trash",
@@ -93,6 +111,10 @@ export function ClientsPage() {
               <BellRing aria-hidden />
               Notifications &amp; reports
             </Button>
+            <Button variant="outline" render={<Link href="/clients/categories" />} nativeButton={false}>
+              <Briefcase aria-hidden />
+              Business categories
+            </Button>
             <Button variant="outline" render={<Link href="/clients/missing-numbers" />} nativeButton={false}>
               <PhoneOff aria-hidden />
               Missing WhatsApp numbers
@@ -129,12 +151,26 @@ export function ClientsPage() {
       )}
 
       {view !== "trash" && (
-        <ClientSearchBox
-          key={view}
-          kind={view === "test" ? "test" : "clients"}
-          onSearch={applySearch}
-          placeholder="Search hotels: name, domain, login email or ndid"
-        />
+        <div className="flex flex-wrap items-start gap-2 [&>*:first-child]:min-w-64 [&>*:first-child]:flex-1">
+          <ClientSearchBox
+            key={view}
+            kind={view === "test" ? "test" : "clients"}
+            onSearch={applySearch}
+            placeholder="Search hotels: name, domain, login email or ndid"
+          />
+          <Select items={categoryItems} value={category} onValueChange={(v) => v && setCategory(String(v))}>
+            <SelectTrigger className="w-56" aria-label="Business category">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {categoryItems.map((c) => (
+                <SelectItem key={c.value} value={c.value}>
+                  {c.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       )}
 
       {view === "trash" && (
@@ -162,7 +198,7 @@ export function ClientsPage() {
 
       {view !== "trash" && clients.data && rows.length === 0 && (
         <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {search
+          {search || category !== "all"
             ? "No client matches this search."
             : view === "test"
               ? "No test accounts. Accounts whose owner logs in with an @eazotel.com or @fielmente.com email show here."
@@ -188,6 +224,7 @@ export function ClientsPage() {
                   />
                 </TableHead>
                 <TableHead>Hotel</TableHead>
+                <TableHead>Category</TableHead>
                 <TableHead>Properties</TableHead>
                 <TableHead>Plan</TableHead>
                 <TableHead>Hotel email</TableHead>
@@ -213,6 +250,13 @@ export function ClientsPage() {
                     </Link>
                     {client.domain && (
                       <div className="text-xs text-muted-foreground">{client.domain}</div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {client.businessCategory ? (
+                      categoryName.get(client.businessCategory) ?? client.businessCategory
+                    ) : (
+                      <span className="text-muted-foreground">-</span>
                     )}
                   </TableCell>
                   <TableCell className="text-sm whitespace-normal">

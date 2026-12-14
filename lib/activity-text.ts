@@ -205,6 +205,20 @@ export function describeAction(entry: AuditEntry): string {
         to ? `${to.ndid} / ${to.hid}` : "a client"
       }`;
     }
+    case "client.integration_disconnected":
+      return `Disconnected ${String(entry.details?.app ?? "an app")} from property ${String(entry.details?.hid ?? "")}${
+        Array.isArray(entry.details?.pages) && entry.details.pages.length ? ` (${entry.details.pages.join(", ")})` : ""
+      }`;
+    case "client.exotel_keys_saved":
+      return `Saved Exotel keys (number ${String(entry.details?.virtualNumber ?? "")}) for property ${String(entry.details?.hid ?? "")}`;
+    case "client.meta_sign_in_link":
+      return `Made a Sign in with Meta link for property ${String(entry.details?.hid ?? "")}`;
+    case "client.business_category_changed":
+      return `Set the business category to ${String(entry.details?.category ?? "none")}`;
+    case "business_category.created":
+      return `Added the business category ${String(entry.details?.name ?? "")}`;
+    case "business_category.updated":
+      return `Changed the business category ${String(entry.details?.name ?? entry.targetId ?? "")}`;
     case "meta_page.unlinked":
       return `Unlinked Meta page ${String(entry.details?.pageName ?? entry.details?.pageId ?? "")}: its leads reach no client`;
     case "meta_pages.synced": {
