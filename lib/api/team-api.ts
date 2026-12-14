@@ -56,6 +56,11 @@ export const ADVANCED_PERMISSIONS = [
     hint: "Add (one or many), edit and remove a client's dashboard logins, and send their sign-in email",
   },
   {
+    id: "clients.integrations",
+    label: "Manage client integrations",
+    hint: "Disconnect a client's apps (Meta leads, WhatsApp, Exotel, Gmail, Analytics), save Exotel keys, send Meta sign-in links",
+  },
+  {
     id: "email_checks.manage",
     label: "Paid mailbox check",
     hint: "Switch Amazon's mailbox check (US$0.01 an address) on or off and set its daily limits",

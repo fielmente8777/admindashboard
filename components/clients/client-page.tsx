@@ -40,6 +40,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BookingEngineCard } from "@/components/clients/booking-engine-card";
 
 import { ClientActivity } from "./client-activity";
+import { BusinessCategoryCard } from "./business-category-card";
+import { ClientAppsCard } from "./client-apps-card";
 import { ClientIntegrations } from "./client-integrations";
 import { ClientTradeAccess } from "./client-trade-access";
 import { AccountCard, ClientHeader, ClientKpis, PropertiesGrid } from "./client-summary";
@@ -335,7 +337,7 @@ const TABS = [
   { id: "billing", label: "Plan & billing" },
   { id: "alerts", label: "Alerts & reports" },
   { id: "engine", label: "Booking engine" },
-  { id: "integrations", label: "Ads & pages" },
+  { id: "integrations", label: "Integrations" },
   { id: "trade", label: "Trade data" },
   { id: "profile", label: "Profile" },
   { id: "activity", label: "Activity" },
@@ -451,6 +453,7 @@ export function ClientPage() {
         </TabsContent>
 
         <TabsContent value="integrations">
+          <ClientAppsCard client={data} />
           <ClientIntegrations client={data} />
         </TabsContent>
 
@@ -462,6 +465,7 @@ export function ClientPage() {
           <p className="mb-4 text-xs text-muted-foreground">
             The hotel name, domain and login email can&apos;t be changed here yet. Currency: {data.currency ?? "not set"}.
           </p>
+          <BusinessCategoryCard key={`category-${data.ndid}`} client={data} />
           <ClientEditor key={data.ndid} client={data} />
           <div className="mt-8">
             <h2 className="mb-3 text-sm font-semibold text-destructive">Danger zone</h2>

@@ -85,7 +85,7 @@ function ClientMetaPagesCard({ client }: { client: ClientInfo }) {
   });
 
   return (
-    <Card className="mb-4">
+    <Card id="client-meta-pages" className="mb-4 scroll-mt-4">
       <CardHeader className="gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -458,7 +458,7 @@ function ClientGoogleAdsCard({ client }: { client: ClientInfo }) {
   const rows = (accounts.data?.items ?? []).filter((a) => a.link?.ndid === client.ndid);
 
   return (
-    <Card className="mb-4">
+    <Card id="client-google-ads" className="mb-4 scroll-mt-4">
       <CardHeader className="gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

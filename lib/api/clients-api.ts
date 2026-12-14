@@ -18,6 +18,8 @@ export interface ClientSummary {
   planName: string | null;
   /** As recorded on the profile, "yy-mm-dd". */
   planExpiry: string | null;
+  /** business_categories code (e.g. "travel_company"); null: not chosen */
+  businessCategory: string | null;
   /** For an admin, only the properties assigned to them. */
   properties: ClientProperty[];
 }
@@ -121,6 +123,8 @@ export interface Client {
     expiryDate: string | null;
   } | null;
   onboardedAt: string | null;
+  /** business_categories code; null: not chosen */
+  businessCategory: string | null;
   properties: ClientProperty[];
   owner: {
     email: string;
@@ -253,15 +257,19 @@ export class ClientsApi {
     after,
     limit,
     kind,
+    businessCategory,
   }: {
     search?: string;
     after?: string;
     limit?: number;
     /** clients (default) = real hotels; test = Eazotel's own test dashboards */
     kind?: "clients" | "test";
+    /** a category code, or "none" for clients without one */
+    businessCategory?: string;
   }): Promise<ClientPage> {
     const query = new URLSearchParams();
     if (kind) query.set("kind", kind);
+    if (businessCategory) query.set("businessCategory", businessCategory);
     if (search) query.set("search", search);
     if (after) query.set("after", after);
     if (limit) query.set("limit", String(limit));

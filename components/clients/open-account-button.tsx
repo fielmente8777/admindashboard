@@ -17,9 +17,19 @@ import { useAuthStore } from "@/stores/auth-store";
 export function OpenAccountButton({
   ndid,
   hotelName,
+  hid,
+  integration,
+  label = "Open account",
+  size,
 }: {
   ndid: string;
   hotelName: string | null;
+  /** open this property instead of the first one */
+  hid?: string;
+  /** land on this app's Integrations page (its dashboard slug, e.g. "whatsapp") to connect it with the hotel */
+  integration?: string;
+  label?: string;
+  size?: "sm";
 }) {
   const queryClient = useQueryClient();
   const canOpen = useAuthStore((state) =>
@@ -36,7 +46,8 @@ export function OpenAccountButton({
       const handoff = new URLSearchParams({
         token: opened.token,
         ndid: opened.ndid,
-        ...(opened.hid ? { hid: opened.hid } : {}),
+        ...(hid || opened.hid ? { hid: hid ?? opened.hid! } : {}),
+        ...(integration ? { integration } : {}),
       });
       tab.location.href = `${env.hotelDashboardUrl}/staff-access#${handoff}`;
       void queryClient.invalidateQueries({ queryKey: ["activity"] });
@@ -55,11 +66,12 @@ export function OpenAccountButton({
     return (
       <Button
         variant="outline"
+        size={size}
         disabled
         title="Set NEXT_PUBLIC_HOTEL_DASHBOARD_URL to open client accounts"
       >
         <LogIn data-icon="inline-start" aria-hidden />
-        Open account
+        {label}
       </Button>
     );
   }
@@ -67,6 +79,7 @@ export function OpenAccountButton({
   return (
     <Button
       variant="outline"
+      size={size}
       disabled={open.isPending}
       onClick={() => {
         const tab = window.open("about:blank", "_blank");
@@ -89,7 +102,7 @@ export function OpenAccountButton({
       ) : (
         <LogIn data-icon="inline-start" aria-hidden />
       )}
-      Open account
+      {label}
     </Button>
   );
 }
