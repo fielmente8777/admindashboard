@@ -61,6 +61,80 @@ function CopyText({ value, label }: { value: string; label: string }) {
   );
 }
 
+/** The hotel's name, with a pencil to rename it (clients.edit). */
+function HotelName({ client }: { client: Client }) {
+  const queryClient = useQueryClient();
+  const canEdit = useCan("clients.edit");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const name = client.hotelName ?? "Unnamed hotel";
+  const cleaned = draft.trim().replace(/\s+/g, " ");
+  const valid = cleaned.length >= 2 && cleaned.length <= 120;
+
+  const save = useMutation({
+    mutationFn: () => clientsApi.update(client.ndid, { hotelName: cleaned }),
+    onSuccess: (saved) => {
+      void queryClient.invalidateQueries({ queryKey: ["clients"] });
+      void queryClient.invalidateQueries({ queryKey: ["activity"] });
+      toast.success(`Renamed to ${saved.hotelName ?? cleaned}`);
+      setEditing(false);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  if (editing) {
+    return (
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!valid) return;
+          if (cleaned === client.hotelName) setEditing(false);
+          else save.mutate();
+        }}
+      >
+        <Input
+          value={draft}
+          autoFocus
+          maxLength={120}
+          aria-label="Hotel name"
+          aria-invalid={!valid}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+          className="h-10 w-72 text-lg font-semibold sm:w-96"
+        />
+        <Button type="submit" disabled={!valid || save.isPending}>
+          {save.isPending && <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />}
+          Save
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+          Cancel
+        </Button>
+      </form>
+    );
+  }
+
+  return (
+    <>
+      <h1 className="truncate text-2xl font-bold tracking-tight text-brand-navy">{name}</h1>
+      {canEdit && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Rename hotel"
+          title="Rename hotel"
+          onClick={() => {
+            setDraft(client.hotelName ?? "");
+            setEditing(true);
+          }}
+        >
+          <Pencil aria-hidden />
+        </Button>
+      )}
+    </>
+  );
+}
+
 /** The top of a client's page: who they are, and the buttons used most. */
 export function ClientHeader({ client }: { client: Client }) {
   const canSeeSubscription = useAuthStore((s) => s.user?.permissions.includes("subscriptions.view")) ?? false;
@@ -94,7 +168,7 @@ export function ClientHeader({ client }: { client: Client }) {
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-2xl font-bold tracking-tight text-brand-navy">{name}</h1>
+            <HotelName client={client} />
             <ClientSwitcher currentNdid={client.ndid} onPick={(c) => openClient(c.ndid)} label="Switch to another client" />
             {subscription.data && (
               <StateBadge state={subscription.data.state} staffStop={subscription.data.subscription.staffStop} />
