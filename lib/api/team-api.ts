@@ -65,6 +65,11 @@ export const ADVANCED_PERMISSIONS = [
     label: "Paid mailbox check",
     hint: "Switch Amazon's mailbox check (US$0.01 an address) on or off and set its daily limits",
   },
+  {
+    id: "app_assets.manage",
+    label: "Manage app assets",
+    hint: "Upload, replace and delete the images and icons the mobile app shows",
+  },
 ] as const;
 
 export type AdvancedPermission = (typeof ADVANCED_PERMISSIONS)[number]["id"];

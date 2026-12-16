@@ -17,6 +17,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   "clients.edit": "Edit client profiles",
   "subscriptions.view": "View subscriptions",
   "credits.view": "View credits",
+  "app_usage.view": "See app usage",
   "clients.open_account": "Open client accounts",
   "subscriptions.manage": "Manage subscriptions",
   "credits.manage": "Manage credits",

@@ -340,6 +340,14 @@ export function describeAction(entry: AuditEntry): string {
       const what = to === "show" ? "always shown" : to === "hide" ? "always hidden" : "back to the default";
       return `${String(entry.details?.hotelName ?? entry.targetId ?? "A property")} in the booking engine hotel search: ${what}`;
     }
+    case "app_asset.added":
+      return `Added the app asset ${assetName(entry)}`;
+    case "app_asset.file_replaced":
+      return `Replaced the file of the app asset ${assetName(entry)}`;
+    case "app_asset.updated":
+      return `Edited the app asset ${assetName(entry)}`;
+    case "app_asset.deleted":
+      return `Deleted the app asset ${assetName(entry)}`;
     case "email_checks.settings_changed": {
       const switched = entry.changes?.enabled?.to;
       return switched === true
@@ -349,6 +357,10 @@ export function describeAction(entry: AuditEntry): string {
           : "Changed the mailbox check daily limits";
     }
   }
+}
+
+function assetName(entry: AuditEntry): string {
+  return String(entry.details?.name ?? entry.targetId ?? "");
 }
 
 /** Each changed field as "Role: Admin → Super admin". */
