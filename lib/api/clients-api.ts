@@ -241,6 +241,8 @@ export interface OpenedAccount {
 
 /** Only the fields sent change. Empty text clears a field. */
 export interface ClientChanges {
+  /** also renames the booking engine records */
+  hotelName?: string;
   hotelDescription?: string;
   hotelEmail?: string;
   hotelPhone?: string;
