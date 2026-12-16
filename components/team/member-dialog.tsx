@@ -77,6 +77,10 @@ const PERMISSION_GROUPS: { title: string; ids: AdvancedPermission[] }[] = [
     title: "Marketing",
     ids: ["meta_pages.manage", "google_ads.manage", "email_checks.manage"],
   },
+  {
+    title: "Mobile app",
+    ids: ["app_assets.manage"],
+  },
 ];
 
 const permissionById = new Map(ADVANCED_PERMISSIONS.map((p) => [p.id, p]));

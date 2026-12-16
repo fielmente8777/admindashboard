@@ -52,6 +52,11 @@ export class ApiClient {
     return this.request<T>("PUT", path, body);
   }
 
+  /** A file as the request body (its own Content-Type), for upload routes. */
+  upload<T>(method: "POST" | "PUT", path: string, file: Blob): Promise<T> {
+    return this.request<T>(method, path, file);
+  }
+
   delete<T>(path: string, body?: object): Promise<T> {
     return this.request<T>("DELETE", path, body);
   }
@@ -128,16 +133,20 @@ export class ApiClient {
     body: object | undefined,
     token: string | null,
   ): Promise<Response> {
+    const isFile = body instanceof Blob;
+    const contentType = isFile
+      ? body.type || "application/octet-stream"
+      : "application/json";
     try {
       return await fetch(`${this.baseUrl}/api/v1${path}`, {
         method,
         // Lets the browser send and store the httpOnly refresh cookie.
         credentials: "include",
         headers: {
-          ...(body ? { "Content-Type": "application/json" } : {}),
+          ...(body ? { "Content-Type": contentType } : {}),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(body ? { body: isFile ? body : JSON.stringify(body) } : {}),
       });
     } catch {
       throw new ApiError(
