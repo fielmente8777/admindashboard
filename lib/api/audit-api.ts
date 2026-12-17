@@ -80,6 +80,7 @@ export const AUDIT_ACTIONS = [
   { id: "app_asset.updated", label: "App asset renamed" },
   { id: "app_asset.deleted", label: "App asset deleted" },
   { id: "client.booking_engine_changed", label: "Booking engine settings changed" },
+  { id: "client.grm_request_changed", label: "Guest request status changed" },
   { id: "client.products_changed", label: "Products record changed" },
   { id: "booking_engine.listing_changed", label: "Hotel search shown / hidden" },
   { id: "login.success", label: "Signed in" },

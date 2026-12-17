@@ -38,6 +38,7 @@ import { SubscriptionCard } from "@/components/subscriptions/subscription-card";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BookingEngineCard } from "@/components/clients/booking-engine-card";
+import { GuestRequestsCard } from "@/components/clients/guest-requests-card";
 
 import { ClientActivity } from "./client-activity";
 import { BusinessCategoryCard } from "./business-category-card";
@@ -337,6 +338,7 @@ const TABS = [
   { id: "billing", label: "Plan & billing" },
   { id: "alerts", label: "Alerts & reports" },
   { id: "engine", label: "Booking engine" },
+  { id: "grm", label: "Guest requests" },
   { id: "integrations", label: "Integrations" },
   { id: "trade", label: "Trade data" },
   { id: "profile", label: "Profile" },
@@ -450,6 +452,10 @@ export function ClientPage() {
 
         <TabsContent value="engine">
           <BookingEngineCard ndid={data.ndid} hotelName={data.hotelName} properties={data.properties} />
+        </TabsContent>
+
+        <TabsContent value="grm">
+          <GuestRequestsCard ndid={data.ndid} hotelName={data.hotelName} properties={data.properties} />
         </TabsContent>
 
         <TabsContent value="integrations">

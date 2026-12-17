@@ -329,6 +329,8 @@ export function describeAction(entry: AuditEntry): string {
       return `Stopped a Trade Directory campaign of ${String(entry.targetId ?? "a client")}`;
     case "client.booking_engine_changed":
       return `Changed the booking engine settings of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}${entry.details?.property ? ` (${String(entry.details.property)})` : ""}`;
+    case "client.grm_request_changed":
+      return `Marked a guest request ${String(entry.details?.status ?? "")} for ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}${entry.details?.room ? ` (room ${String(entry.details.room)})` : ""}`;
     case "client.products_changed": {
       const added = (entry.details?.added as string[] | undefined) ?? [];
       const removed = (entry.details?.removed as string[] | undefined) ?? [];
