@@ -10,4 +10,6 @@ export const env = {
   bookingEngineUrl: (
     process.env.NEXT_PUBLIC_BOOKING_ENGINE_URL || "https://engine.eazotel.com"
   ).replace(/\/+$/, ""),
+  /** the GRM guest site a room's QR code opens */
+  grmSiteUrl: (process.env.NEXT_PUBLIC_GRM_SITE_URL || "https://grm.eazotel.com").replace(/\/+$/, ""),
 };

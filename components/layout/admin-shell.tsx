@@ -6,6 +6,7 @@ import {
   BookUser,
   Building2,
   ClipboardList,
+  ConciergeBell,
   CreditCard,
   Images,
   LayoutDashboard,
@@ -64,6 +65,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/products",
     label: "Products",
     icon: Package,
+    permission: "clients.view",
+  },
+  {
+    href: "/grm",
+    label: "Guest requests",
+    icon: ConciergeBell,
     permission: "clients.view",
   },
   {
