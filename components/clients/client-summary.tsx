@@ -16,6 +16,7 @@ import {
   MapPin,
   Pencil,
   Phone,
+  Send,
   UserRound,
   UsersRound,
 } from "lucide-react";
@@ -440,6 +441,78 @@ function EditableRow({
   );
 }
 
+/**
+ * "Campaign emails from": the address guests see in From on the client's email campaigns, per
+ * property, in gian's order (Amazon sender, own mailbox, Eazotel). An Amazon sender whose domain
+ * is verified can switch to any address on that domain here; gian uses it within a minute.
+ */
+function CampaignSenderRows({ client, canEdit }: { client: Client; canEdit: boolean }) {
+  const queryClient = useQueryClient();
+  const ndid = client.ndid;
+  const senders = useQuery({
+    queryKey: ["clients", "campaign-senders", ndid],
+    queryFn: () => clientsApi.getCampaignSenders(ndid),
+  });
+
+  if (senders.isPending) {
+    return (
+      <div className="py-2.5">
+        <Skeleton className="h-9 w-2/3" />
+      </div>
+    );
+  }
+  if (senders.isError) {
+    return <Row icon={Send} label="Campaign emails from" value={<span className="text-muted-foreground">Could not load</span>} />;
+  }
+
+  const many = senders.data.length > 1;
+  return (
+    <>
+      {senders.data.map((sender) => {
+        const label = many && sender.name ? `Campaign emails from · ${sender.name}` : "Campaign emails from";
+        const shown = sender.displayName ? `${sender.displayName} <${sender.fromEmail}>` : sender.fromEmail;
+        if (sender.via === "ses" && sender.changeableDomain) {
+          return (
+            <EditableRow
+              key={sender.hid}
+              icon={Send}
+              label={label}
+              value={sender.fromEmail}
+              kind="email"
+              hint={`Through Amazon. Any @${sender.changeableDomain} address; also changeable in the hotel's compose window.`}
+              canEdit={canEdit}
+              onSave={async (fromEmail) => {
+                const next = await clientsApi.changeCampaignSender(ndid, sender.hid, { fromEmail });
+                queryClient.setQueryData(["clients", "campaign-senders", ndid], next);
+                void queryClient.invalidateQueries({ queryKey: ["clients", "activity", ndid] });
+              }}
+            />
+          );
+        }
+        const why =
+          sender.via === "ses"
+            ? "Through Amazon. Only this address is verified: the hotel verifies another one (or its domain) on its dashboard."
+            : sender.via === "mailbox"
+              ? "The hotel's own mailbox (its login). The hotel changes it on its dashboard."
+              : `No own sender yet: guests see "${client.hotelName ?? "Hotel"} via Eazotel".`;
+        return (
+          <Row
+            key={sender.hid}
+            icon={Send}
+            label={label}
+            value={
+              <>
+                <span>{sender.via === "eazotel" ? "support@eazotel.com" : shown}</span>
+                <span className="block whitespace-normal text-[11px] text-muted-foreground">{why}</span>
+              </>
+            }
+          />
+        );
+      })}
+    </>
+  );
+}
+
 /** Who to contact and how: the account holder and the hotel's own email and phone, editable in place. */
 export function AccountCard({ client }: { client: Client }) {
   const queryClient = useQueryClient();
@@ -519,6 +592,7 @@ export function AccountCard({ client }: { client: Client }) {
           canEdit={canEdit}
           onSave={(v) => saveProfile({ marketingEmail: v })}
         />
+        <CampaignSenderRows client={client} canEdit={canEdit} />
         <Row
           icon={CalendarClock}
           label="Onboarded"
