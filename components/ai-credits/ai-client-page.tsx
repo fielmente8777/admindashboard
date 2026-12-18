@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { Stat } from "@/components/billing/billing-overview-page";
 import { useCan } from "@/components/billing/billing-nav";
+import { ClientStateTag } from "@/components/clients/client-state-boxes";
 import { LoadFailed, PageHeader, TableLoading } from "@/components/layout/page-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,9 @@ export function AiClientPage() {
           ) : undefined
         }
       />
+      <div className="-mt-3 mb-4">
+        <ClientStateTag ndid={ndid} />
+      </div>
       <AiCreditsNav />
 
       {client.isError ? (

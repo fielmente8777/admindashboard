@@ -1,5 +1,6 @@
 import { adminClient } from "./admin-client";
 import type { ApiClient } from "./api-client";
+import type { ClientState, ClientStateCounts } from "./client-states-api";
 
 export type ConnectionKind = "agency" | "hotel";
 
@@ -78,8 +79,21 @@ export interface GoogleAdsLink {
   target: { ndid: string; hid: string; hotelName: string | null; propertyName: string | null };
 }
 
+/** One hotel property's Google Analytics connection (read only). */
+export interface AnalyticsConnectionRow {
+  ndid: string | null;
+  hid: string;
+  hotelName: string | null;
+  propertyName: string | null;
+  googleEmail: string | null;
+  propertyId: string | null;
+  clientState: ClientState;
+}
+
 export interface GoogleAdsAccountRow {
   customerId: string;
+  /** subscription state of the linked client; null when not linked */
+  clientState?: ClientState | null;
   name: string | null;
   currency: string | null;
   timeZone: string | null;
@@ -246,8 +260,19 @@ export class GoogleAdsApi {
     return this.client.get("/admin/google-ads");
   }
 
-  accounts(query: { search?: string; filter: AccountFilter; page: number; limit: number }): Promise<Paged<GoogleAdsAccountRow>> {
+  accounts(query: {
+    search?: string;
+    filter: AccountFilter;
+    page: number;
+    limit: number;
+    state?: ClientState;
+  }): Promise<Paged<GoogleAdsAccountRow> & { stateCounts?: ClientStateCounts }> {
     return this.client.get(`/admin/google-ads/accounts?${qs(query)}`);
+  }
+
+  /** Every hotel property's Google Analytics connection, with its client's subscription state. */
+  analytics(query: { search?: string; state?: ClientState }): Promise<{ items: AnalyticsConnectionRow[]; stateCounts: ClientStateCounts }> {
+    return this.client.get(`/admin/google-ads/analytics?${qs(query)}`);
   }
 
   account(customerId: string): Promise<GoogleAdsAccountRow & { runs: SyncRun[] }> {

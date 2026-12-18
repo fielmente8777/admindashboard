@@ -1,12 +1,15 @@
 "use client";
 
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Gift, LoaderCircle, Pause, Play, Search } from "lucide-react";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Gift, LoaderCircle, Pause, Play } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import { useCan } from "@/components/billing/billing-nav";
+import { ClientSearchBox } from "@/components/clients/client-search-box";
+import { CLIENT_STATE_LABELS, ClientStateBadge, ClientStateBoxes } from "@/components/clients/client-state-boxes";
 import { LoadFailed, PageHeader, TableLoading } from "@/components/layout/page-states";
 import { Button } from "@/components/ui/button";
 import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
@@ -15,6 +18,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { aiCreditsApi, credits, requestKey, type AiClientRow } from "@/lib/api/ai-credits-api";
+import type { ClientState } from "@/lib/api/client-states-api";
 
 import { AiCreditsNav, LevelBadge, NoCreditsAccess } from "./ai-credits-nav";
 
@@ -22,26 +26,25 @@ import { AiCreditsNav, LevelBadge, NoCreditsAccess } from "./ai-credits-nav";
 export function AiClientsPage() {
   const canView = useCan("credits.view");
   const canManage = useCan("credits.manage");
-  const [input, setInput] = useState("");
+  const router = useRouter();
   const [search, setSearch] = useState("");
+  const applySearch = useCallback((term: string) => setSearch(term), []);
+  const [state, setState] = useState<ClientState | undefined>();
   const selected = useSelection<AiClientRow>();
   const [granting, setGranting] = useState(false);
 
   const clients = useInfiniteQuery({
-    queryKey: ["ai-credits", "clients", search],
-    queryFn: ({ pageParam }) => aiCreditsApi.clients({ search, after: pageParam }),
+    queryKey: ["ai-credits", "clients", search, state],
+    queryFn: ({ pageParam }) => aiCreditsApi.clients({ search, after: pageParam, state }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: canView,
+    placeholderData: keepPreviousData,
   });
   const rows = clients.data?.pages.flatMap((p) => p.items) ?? [];
+  const stateCounts = clients.data?.pages[0]?.stateCounts;
 
   if (!canView) return <NoCreditsAccess permission="credits.view" />;
-
-  function applySearch(event: FormEvent) {
-    event.preventDefault();
-    setSearch(input.trim());
-  }
 
   return (
     <>
@@ -51,18 +54,17 @@ export function AiClientsPage() {
       />
       <AiCreditsNav />
 
-      <form onSubmit={applySearch} className="mb-4 flex max-w-md gap-2" role="search">
-        <Input
-          type="search"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Hotel name, domain, email or ndid"
-          aria-label="Search clients"
-        />
-        <Button type="submit" variant="outline">
-          <Search className="size-4" aria-hidden /> Search
-        </Button>
-      </form>
+      <ClientStateBoxes
+        value={state}
+        onChange={setState}
+        counts={clients.isPlaceholderData ? null : stateCounts}
+      />
+
+      <ClientSearchBox
+        onSearch={applySearch}
+        onPick={(ndid) => router.push(`/ai-credits/clients/${encodeURIComponent(ndid)}`)}
+        placeholder="Search hotels: name, domain, email or ndid"
+      />
 
       {canManage && (
         <BulkBar
@@ -108,7 +110,11 @@ export function AiClientsPage() {
         <TableLoading />
       ) : rows.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {search ? "No client matches this search." : "No clients are assigned to you yet."}
+          {state
+            ? `No client is "${CLIENT_STATE_LABELS[state]}"${search ? " for this search" : ""}.`
+            : search
+              ? "No client matches this search."
+              : "No clients are assigned to you yet."}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border">
@@ -125,6 +131,7 @@ export function AiClientsPage() {
                   </TableHead>
                 )}
                 <TableHead>Client</TableHead>
+                <TableHead>Subscription</TableHead>
                 <TableHead className="text-right">Available</TableHead>
                 <TableHead className="text-right">In use now</TableHead>
                 <TableHead className="text-right">Bought</TableHead>
@@ -145,6 +152,9 @@ export function AiClientsPage() {
                       {row.hotelName ?? row.ndid}
                     </Link>
                     <p className="text-xs text-muted-foreground">{row.wallet.exists ? row.hotelEmail ?? row.ndid : "No wallet yet"}</p>
+                  </TableCell>
+                  <TableCell>
+                    <ClientStateBadge state={row.state} />
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums">{credits(row.wallet.available)}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">{credits(row.wallet.reservedCredits)}</TableCell>

@@ -12,6 +12,7 @@ import { LEVEL_LABEL, type WalletLevel, type WalletStatus } from "@/lib/api/ai-c
 const TABS = [
   { href: "/ai-credits", label: "Clients", permission: "credits.view" },
   { href: "/ai-credits/overview", label: "Overview", permission: "credits.pricing" },
+  { href: "/ai-credits/usage", label: "Usage", permission: "credits.pricing" },
   { href: "/ai-credits/openai", label: "OpenAI account", permission: "credits.pricing" },
   { href: "/ai-credits/pricing", label: "Pricing & packages", permission: "credits.pricing" },
   { href: "/ai-credits/settings", label: "Settings", permission: "credits.pricing" },

@@ -11,12 +11,11 @@ import {
   Loader2,
   MoreHorizontal,
   RefreshCw,
-  Search,
   Unlink,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -41,7 +40,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/ui/search-box";
 import {
   Table,
   TableBody,
@@ -58,6 +57,9 @@ import {
 } from "@/lib/api/meta-pages-api";
 
 import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
+
+import { ClientStateBadge, ClientStateBoxes, useClientStates } from "@/components/clients/client-state-boxes";
+import type { ClientState } from "@/lib/api/client-states-api";
 
 import { LinkPageDialog } from "./link-page-dialog";
 
@@ -199,7 +201,7 @@ function UnlinkDialog({
   );
 }
 
-function LinkCell({ page }: { page: MetaPage }) {
+function LinkCell({ page, state }: { page: MetaPage; state?: ClientState }) {
   if (!page.link)
     return (
       <Badge
@@ -217,6 +219,7 @@ function LinkCell({ page }: { page: MetaPage }) {
       >
         {linkLabel(page.link)}
       </Link>
+      <ClientStateBadge state={state} className="ml-2" />
       <div className="font-mono text-[11px] text-muted-foreground">
         {page.link.ndid.slice(0, 8)}… / {page.link.hid}
       </div>
@@ -398,8 +401,9 @@ function ConnectionRow({ connection }: { connection: MetaConnection }) {
 
 export function MetaPagesPage() {
   const [filter, setFilter] = useState<Filter>("all");
-  const [input, setInput] = useState("");
-  const search = useDeferredValue(input.trim().toLowerCase());
+  const [search, setSearch] = useState("");
+  const [state, setState] = useState<ClientState | undefined>();
+  const { stateOf, countsFor } = useClientStates();
   const picked = useSelection<MetaPage>();
   const [linkingMany, setLinkingMany] = useState(false);
 
@@ -409,7 +413,8 @@ export function MetaPagesPage() {
   });
 
   const active = FILTERS.find((f) => f.id === filter) ?? FILTERS[0]!;
-  const rows = (overview.data?.pages ?? [])
+  // the pages the filter and the search leave; the state boxes count the clients they are linked to
+  const matching = (overview.data?.pages ?? [])
     .filter(active.test)
     .filter(
       (p) =>
@@ -424,6 +429,7 @@ export function MetaPagesPage() {
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(search)),
     );
+  const rows = state ? matching.filter((p) => p.link && stateOf(p.link.ndid) === state) : matching;
 
   return (
     <>
@@ -468,6 +474,13 @@ export function MetaPagesPage() {
         ))}
       </div>
 
+      <ClientStateBoxes
+        value={state}
+        onChange={setState}
+        counts={overview.data ? countsFor(matching.flatMap((p) => (p.link ? [p.link.ndid] : []))) : null}
+        allHint="clients these pages are linked to"
+      />
+
       <div className="rounded-xl border bg-card shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <p className="text-sm font-medium">
@@ -478,20 +491,13 @@ export function MetaPagesPage() {
               </span>
             )}
           </p>
-          <div className="relative w-full max-w-xs">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="Search page, hotel, page id or ndid"
-              aria-label="Search Meta pages"
-              className="pl-8"
-            />
-          </div>
+          <SearchBox
+            onSearch={(term) => setSearch(term.toLowerCase())}
+            debounceMs={0}
+            placeholder="Search page, hotel, page id or ndid"
+            label="Search Meta pages"
+            className="max-w-xs"
+          />
         </div>
 
         {overview.isPending && (
@@ -607,7 +613,7 @@ export function MetaPagesPage() {
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-normal">
-                      <LinkCell page={page} />
+                      <LinkCell page={page} state={page.link ? stateOf(page.link.ndid) : undefined} />
                     </TableCell>
                     <TableCell>
                       <SignIns page={page} />

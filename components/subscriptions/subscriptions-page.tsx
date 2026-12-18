@@ -6,21 +6,16 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  CalendarClock,
   ChevronLeft,
   ChevronRight,
-  CircleCheck,
-  CirclePause,
-  CircleSlash,
-  Layers,
   MoreHorizontal,
-  Search,
-  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 
 import { BulkActionBar } from "@/components/clients/bulk-actions";
+import { CLIENT_STATE_LABELS, ClientStateBoxes } from "@/components/clients/client-state-boxes";
+import { SearchBox } from "@/components/ui/search-box";
 import { Checkbox } from "@/components/ui/checkbox";
 
 import {
@@ -36,7 +31,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -64,49 +58,6 @@ import {
 
 const PAGE_SIZE = 25;
 
-const STATS: {
-  state: SubscriptionState | undefined;
-  label: string;
-  hint: string;
-  icon: LucideIcon;
-  tone: string;
-}[] = [
-  {
-    state: undefined,
-    label: "All clients",
-    hint: "every subscription",
-    icon: Layers,
-    tone: "text-brand-navy bg-brand-navy/10",
-  },
-  {
-    state: "active",
-    label: "Active",
-    hint: "more than 7 days left",
-    icon: CircleCheck,
-    tone: "text-emerald-700 bg-emerald-50",
-  },
-  {
-    state: "ending",
-    label: "Ending soon",
-    hint: "within 7 days",
-    icon: CalendarClock,
-    tone: "text-orange-700 bg-orange-50",
-  },
-  {
-    state: "ended",
-    label: "Ended",
-    hint: "not renewed",
-    icon: CircleSlash,
-    tone: "text-slate-600 bg-slate-100",
-  },
-  {
-    state: "stopped",
-    label: "Paused or expired",
-    hint: "stopped by staff",
-    icon: CirclePause,
-    tone: "text-red-700 bg-red-50",
-  },
-];
 
 function SortHeader({
   label,
@@ -235,8 +186,7 @@ export function SubscriptionsPage() {
   const [kind, setKind] = useState<"clients" | "test">("clients");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [state, setState] = useState<SubscriptionState | undefined>();
-  const [input, setInput] = useState("");
-  const search = useDeferredValue(input.trim());
+  const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SubscriptionSort>("endDate");
   const [order, setOrder] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
@@ -319,74 +269,38 @@ export function SubscriptionsPage() {
         onClear={() => setSelected(new Set())}
       />
 
-      <div
-        className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
-        role="group"
-        aria-label="Filter by state"
-      >
-        {STATS.map(({ state: value, label, hint, icon: Icon, tone }) => {
-          const selected = state === value;
-          const count = counts ? counts[value ?? "all"] : null;
-          return (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => {
-                setState(value);
-                setPage(1);
-              }}
-              className={cn(
-                "group rounded-xl border bg-card p-4 text-left shadow-xs transition hover:border-brand-navy/30 hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                selected && "border-brand-navy ring-1 ring-brand-navy",
-              )}
-            >
-              <span className="flex items-center justify-between">
-                <span className="text-sm font-medium text-muted-foreground">
-                  {label}
-                </span>
-                <span className={cn("rounded-lg p-1.5", tone)}>
-                  <Icon className="size-4" aria-hidden />
-                </span>
-              </span>
-              <span className="mt-2 block text-3xl font-bold tracking-tight text-brand-navy tabular-nums">
-                {count ?? (
-                  <span className="inline-block h-8 w-10 animate-pulse rounded bg-muted" />
-                )}
-              </span>
-              <span className="text-xs text-muted-foreground">{hint}</span>
-            </button>
-          );
-        })}
-      </div>
+      <ClientStateBoxes
+        value={state}
+        onChange={(value) => {
+          setState(value as SubscriptionState | undefined);
+          setPage(1);
+        }}
+        counts={list.isPlaceholderData ? null : counts}
+        withNone={false}
+        allHint="every subscription"
+      />
 
       <div className="rounded-xl border bg-card shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <p className="text-sm font-medium">
-            {STATS.find((s) => s.state === state)?.label}
+            {state ? CLIENT_STATE_LABELS[state] : "All clients"}
             {list.data && (
               <span className="ml-2 font-normal text-muted-foreground">
                 {total} found
               </span>
             )}
           </p>
-          <div className="relative w-full max-w-xs">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              value={input}
-              onChange={(event) => {
-                setInput(event.target.value);
-                setPage(1);
-              }}
-              placeholder="Hotel, login email or ndid"
-              aria-label="Search subscriptions"
-              className="pl-8"
-            />
-          </div>
+          <SearchBox
+            key={kind}
+            onSearch={(term) => {
+              setSearch(term);
+              setPage(1);
+            }}
+            loading={list.isFetching}
+            placeholder="Hotel, login email or ndid"
+            label="Search subscriptions"
+            className="max-w-xs"
+          />
         </div>
 
         {list.isPending && (

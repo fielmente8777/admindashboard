@@ -60,6 +60,26 @@ function onOff<T extends { id: string; status: "active" | "inactive" }>(
   ];
 }
 
+/** 49_900_000 → "49.9M": a pack's tokens as hotels see them */
+function tokensText(tokens: number): string {
+  if (tokens >= 1e9) return `${(tokens / 1e9).toFixed(1).replace(/\.0$/, "")}B`;
+  if (tokens >= 1e6) return `${(tokens / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
+  if (tokens >= 1e3) return `${(tokens / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
+  return String(Math.round(tokens));
+}
+
+/** the tokens per ₹1 hotels see packages in (credit settings; display only) */
+function useTokensPerRupee(): number | null {
+  const settings = useQuery({ queryKey: ["ai-credits", "settings"], queryFn: () => aiCreditsApi.settings() });
+  return settings.data?.credits.tokensPerRupee ?? null;
+}
+
+/** "+₹100 (5%)" when a pack adds more to the wallet than its price; "—" otherwise */
+function bonusText(walletRupees: number, price: number): string {
+  const extra = walletRupees - price;
+  return extra > 0 && price > 0 ? `+${inr(extra, 0)} (${Math.round((extra / price) * 100)}%)` : "—";
+}
+
 /** Model prices (what a call costs in credits) and the recharge packs hotels buy. */
 export function AiPricingPage() {
   const canPricing = useCan("credits.pricing");
@@ -67,6 +87,7 @@ export function AiPricingPage() {
   const [pack, setPack] = useState<CreditPackage | "new" | null>(null);
   const prices = useQuery({ queryKey: ["ai-credits", "pricing"], queryFn: () => aiCreditsApi.pricing(), enabled: canPricing });
   const packages = useQuery({ queryKey: ["ai-credits", "packages"], queryFn: () => aiCreditsApi.packages(), enabled: canPricing });
+  const tokensPerRupee = useTokensPerRupee();
   const pickedPrices = useSelection<PricingRow>();
   const pickedPacks = useSelection<CreditPackage>();
 
@@ -209,9 +230,10 @@ export function AiPricingPage() {
                         />
                       </TableHead>
                       <TableHead>Package</TableHead>
-                      <TableHead className="text-right">Credits</TableHead>
-                      <TableHead className="text-right">Price</TableHead>
-                      <TableHead className="text-right">Per credit</TableHead>
+                      <TableHead className="text-right">Price before GST</TableHead>
+                      <TableHead className="text-right">Credit balance added</TableHead>
+                      <TableHead className="text-right">Hotels see</TableHead>
+                      <TableHead className="text-right">Bonus</TableHead>
                       <TableHead className="w-12">
                         <span className="sr-only">Edit</span>
                       </TableHead>
@@ -236,9 +258,10 @@ export function AiPricingPage() {
                             </Badge>
                           )}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">{credits(p.credits)}</TableCell>
                         <TableCell className="text-right tabular-nums">{p.currency === "INR" ? inr(p.price, 0) : `${p.price} ${p.currency}`}</TableCell>
-                        <TableCell className="text-right tabular-nums">{p.currency === "INR" ? inr(p.price / p.credits, 3) : "—"}</TableCell>
+                        <TableCell className="text-right tabular-nums">{inr(p.credits, 0)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{tokensPerRupee ? `${tokensText(p.credits * tokensPerRupee)} tokens` : "—"}</TableCell>
+                        <TableCell className="text-right tabular-nums">{bonusText(p.credits, p.price)}</TableCell>
                         <TableCell>
                           <Button variant="ghost" size="icon" aria-label={`Edit ${p.name}`} onClick={() => setPack(p)}>
                             <Pencil className="size-4" aria-hidden />
@@ -357,7 +380,7 @@ function pick(row: PricingRow): PricingInput {
   return { provider, model, inputPrice, outputPrice, embeddingPrice, requestPrice, currency, creditConversionRate, status };
 }
 
-const EMPTY_PACKAGE: PackageInput = { name: "", credits: 1000, price: 199, currency: "INR", status: "active", popular: false, sortOrder: 0 };
+const EMPTY_PACKAGE: PackageInput = { name: "", credits: 499, price: 499, currency: "INR", status: "active", popular: false, sortOrder: 0 };
 
 function PackageDialog({ pack, onClose }: { pack: CreditPackage | null; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -366,7 +389,10 @@ function PackageDialog({ pack, onClose }: { pack: CreditPackage | null; onClose:
     const { name, credits: c, price, currency, status, popular, sortOrder } = pack;
     return { name, credits: c, price, currency, status, popular, sortOrder };
   });
+  const tokensPerRupee = useTokensPerRupee();
   const set = <K extends keyof PackageInput>(key: K, value: PackageInput[K]) => setForm((f) => ({ ...f, [key]: value }));
+  // the balance added follows the price while they are the same (no bonus)
+  const setPrice = (price: number) => setForm((f) => ({ ...f, price, credits: f.credits === f.price ? price : f.credits }));
   const save = useMutation({
     mutationFn: () => (pack ? aiCreditsApi.updatePackage(pack.id, form) : aiCreditsApi.createPackage(form)),
     onSuccess: () => {
@@ -381,7 +407,10 @@ function PackageDialog({ pack, onClose }: { pack: CreditPackage | null; onClose:
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{pack ? `Edit ${pack.name}` : "New package"}</DialogTitle>
-          <DialogDescription>Hotels see active packages on their AI wallet page. Price includes GST.</DialogDescription>
+          <DialogDescription>
+            Hotels see active packages on their AI wallet page as AI tokens, and their wallet as a ₹ credit balance. Enter the price before
+            GST: GST is added at checkout, as for plans.
+          </DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -396,19 +425,28 @@ function PackageDialog({ pack, onClose }: { pack: CreditPackage | null; onClose:
           </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field>
-              <FieldLabel htmlFor="pack-credits">Credits</FieldLabel>
-              <Input id="pack-credits" type="number" min={1} step={1} value={form.credits} onChange={(e) => set("credits", Number(e.target.value))} required />
+              <FieldLabel htmlFor="pack-price">Price before GST (₹)</FieldLabel>
+              <Input id="pack-price" type="number" min={1} step={1} value={form.price} onChange={(e) => setPrice(Number(e.target.value))} required />
             </Field>
             <Field>
-              <FieldLabel htmlFor="pack-price">Price (₹)</FieldLabel>
-              <Input id="pack-price" type="number" min={1} step={1} value={form.price} onChange={(e) => set("price", Number(e.target.value))} required />
+              <FieldLabel htmlFor="pack-credits">Credit balance added (₹)</FieldLabel>
+              <Input id="pack-credits" type="number" min={1} step={1} value={form.credits} onChange={(e) => set("credits", Number(e.target.value))} required />
             </Field>
             <Field>
               <FieldLabel htmlFor="pack-order">Order</FieldLabel>
               <Input id="pack-order" type="number" min={0} step={1} value={form.sortOrder} onChange={(e) => set("sortOrder", Number(e.target.value))} />
             </Field>
           </div>
-          {form.credits > 0 && <p className="text-sm text-muted-foreground">{inr(form.price / form.credits, 3)} per credit.</p>}
+          {form.credits > 0 && form.price > 0 && (
+            <p className="text-sm text-muted-foreground">
+              The hotel pays {inr(form.price, 0)} + GST, sees{" "}
+              <span className="font-medium text-foreground">
+                {tokensPerRupee ? `${tokensText(form.credits * tokensPerRupee)} AI tokens` : "the tokens"}
+              </span>{" "}
+              on the package, and its credit balance goes up by {inr(form.credits, 0)} (1 credit = ₹1).{" "}
+              {form.credits > form.price ? `Bonus: ${bonusText(form.credits, form.price)}.` : form.credits < form.price ? "Less than the price: the hotel gets less than it pays." : "No bonus."}
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Toggle label="On sale" hint="Off = hidden from hotels" checked={form.status === "active"} onChange={(v) => set("status", v ? "active" : "inactive")} />
             <Toggle label="Most popular" hint="Highlighted; unmarks the others" checked={form.popular} onChange={(v) => set("popular", v)} />

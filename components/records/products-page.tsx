@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { NotebookPen, Search } from "lucide-react";
+import { NotebookPen } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -20,7 +20,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { ClientStateBadge, ClientStateBoxes, useClientStates } from "@/components/clients/client-state-boxes";
+import { SearchBox } from "@/components/ui/search-box";
+import type { ClientState } from "@/lib/api/client-states-api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatDateTime } from "@/lib/format";
 import { recordsApi, type ClientProductsPage, type ClientProductsRow, type ProductDef } from "@/lib/api/records-api";
@@ -47,6 +49,8 @@ export function ProductsPage() {
   const [view, setView] = useState<View>("clients");
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  const [state, setState] = useState<ClientState | undefined>();
+  const { stateOf, countsFor } = useClientStates();
   const [noteFor, setNoteFor] = useState<ClientProductsRow | null>(null);
 
   const key = ["client-products", view];
@@ -81,7 +85,8 @@ export function ProductsPage() {
 
   const products = useMemo(() => page.data?.products ?? [], [page.data]);
   const all = useMemo(() => page.data?.clients ?? [], [page.data]);
-  const rows = useMemo(() => {
+  // the rows the search and the Show filter leave; the state boxes count these
+  const matching = useMemo(() => {
     const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter((row) => {
       const text = `${row.hotelName ?? ""} ${row.ndid} ${row.properties.map((p) => p.name ?? "").join(" ")}`.toLowerCase();
@@ -92,6 +97,7 @@ export function ProductsPage() {
       return true;
     });
   }, [all, products, filter, search]);
+  const rows = state ? matching.filter((row) => stateOf(row.ndid) === state) : matching;
 
   if (!canView) return <NoAccess />;
 
@@ -122,7 +128,10 @@ export function ProductsPage() {
             key={v}
             type="button"
             aria-current={view === v ? "page" : undefined}
-            onClick={() => setView(v)}
+            onClick={() => {
+              setView(v);
+              setState(undefined);
+            }}
             className={cn(
               "-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
               view === v ? "border-brand-orange text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
@@ -154,11 +163,20 @@ export function ProductsPage() {
         </div>
       )}
 
+      <ClientStateBoxes
+        value={state}
+        onChange={setState}
+        counts={page.data ? countsFor(matching.map((r) => r.ndid)) : null}
+      />
+
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a hotel" aria-label="Find a hotel" className="pl-8" />
-        </div>
+        <SearchBox
+          onSearch={setSearch}
+          debounceMs={0}
+          placeholder="Find a hotel: name, property or ndid"
+          label="Find a hotel"
+          className="max-w-xs"
+        />
         <Select items={filters} value={filter} onValueChange={(v) => v && setFilter(v as Filter)}>
           <SelectTrigger className="w-60" aria-label="Show">
             <SelectValue />
@@ -207,6 +225,7 @@ export function ProductsPage() {
                         {row.hotelName || row.ndid}
                       </Link>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                        <ClientStateBadge state={stateOf(row.ndid)} />
                         {row.plan ? <Badge variant="secondary">{row.plan}</Badge> : <span>No plan</span>}
                         {row.status && row.status !== "ACTIVE" && <Badge variant="outline">{row.status.toLowerCase()}</Badge>}
                         {row.properties.length > 1 && <span>{row.properties.length} properties</span>}

@@ -1,8 +1,8 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronRight, LoaderCircle, Search } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { ChevronRight, LoaderCircle } from "lucide-react";
+import { useCallback, useState } from "react";
 
 import { ActivityDetailDialog } from "@/components/activity/activity-detail-dialog";
 import {
@@ -12,7 +12,7 @@ import {
   TableLoading,
 } from "@/components/layout/page-states";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/ui/search-box";
 import {
   Select,
   SelectContent,
@@ -50,7 +50,6 @@ export function ActivityPage() {
     state.user?.permissions.includes("audit.view"),
   );
   const [filters, setFilters] = useState<AuditFilters>({});
-  const [email, setEmail] = useState("");
   // the line whose details popup is open
   const [opened, setOpened] = useState<AuditEntry | null>(null);
 
@@ -61,14 +60,14 @@ export function ActivityPage() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: canView,
+    placeholderData: keepPreviousData,
   });
+  const applyEmail = useCallback(
+    (email: string) => setFilters((current) => ({ ...current, email: email || undefined })),
+    [],
+  );
 
   if (!canView) return <NoAccess />;
-
-  function applyEmail(event: FormEvent) {
-    event.preventDefault();
-    setFilters((current) => ({ ...current, email: email.trim() || undefined }));
-  }
 
   const entries = activity.data?.pages.flatMap((page) => page.items) ?? [];
 
@@ -105,26 +104,15 @@ export function ActivityPage() {
           </SelectContent>
         </Select>
 
-        <form
-          onSubmit={applyEmail}
-          className="flex min-w-60 flex-1 gap-2 sm:max-w-sm"
-        >
-          <Input
-            type="search"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="Exact email address"
-            aria-label="Filter by person's email"
-          />
-          <Button
-            type="submit"
-            variant="outline"
-            size="icon"
-            aria-label="Search"
-          >
-            <Search aria-hidden />
-          </Button>
-        </form>
+        <SearchBox
+          onSearch={applyEmail}
+          // an exact address: wait a little longer, so a half-typed one is not looked up
+          debounceMs={400}
+          loading={activity.isFetching && !activity.isFetchingNextPage}
+          placeholder="Person's exact email address"
+          label="Filter by person's email"
+          className="min-w-60 flex-1 sm:max-w-sm"
+        />
       </div>
 
       {activity.isPending && <TableLoading />}

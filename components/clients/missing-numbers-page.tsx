@@ -18,9 +18,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { ClientState } from "@/lib/api/client-states-api";
 import { teamPhonesApi, type OwnerPhoneOutcome, type OwnerPhoneResult } from "@/lib/api/team-phones-api";
 
 import { BackLink } from "./back-link";
+import { ClientStateBadge, ClientStateBoxes, useClientStates } from "./client-state-boxes";
 
 const MAX_PER_RUN = 100;
 
@@ -41,6 +43,8 @@ export function MissingNumbersPage() {
   const canEdit = useCan("clients.edit");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lastRun, setLastRun] = useState<OwnerPhoneResult[] | null>(null);
+  const [state, setState] = useState<ClientState | undefined>();
+  const { stateOf, countsFor } = useClientStates();
 
   const owners = useQuery({
     queryKey: ["clients", "missing-owner-phones"],
@@ -60,7 +64,9 @@ export function MissingNumbersPage() {
     onError: (error) => toast.error(error.message),
   });
 
-  const rows = owners.data ?? [];
+  const all = owners.data ?? [];
+  // the state box picked: Fix all then fixes only the clients shown
+  const rows = state ? all.filter((r) => stateOf(r.ndid) === state) : all;
   const fixable = rows.filter((r) => r.suggestedPhone);
   const manual = rows.length - fixable.length;
   const pickable = fixable.slice(0, MAX_PER_RUN).map((r) => r.ndid);
@@ -127,12 +133,22 @@ export function MissingNumbersPage() {
         </div>
       )}
 
+      <ClientStateBoxes
+        value={state}
+        onChange={(next) => {
+          setState(next);
+          setSelected(new Set());
+        }}
+        counts={owners.data ? countsFor(all.map((r) => r.ndid)) : null}
+        allHint="every hotel listed here"
+      />
+
       {owners.isPending && <TableLoading />}
       {owners.error && <LoadFailed error={owners.error} onRetry={() => void owners.refetch()} />}
       {owners.data && rows.length === 0 && (
         <div className="flex items-center gap-2 rounded-xl border border-dashed p-10 text-sm text-muted-foreground">
           <CircleCheck className="size-5 text-brand-orange" aria-hidden />
-          Every account holder you can see has a WhatsApp number.
+          {state ? "No hotel in this state is missing a number." : "Every account holder you can see has a WhatsApp number."}
         </div>
       )}
       {rows.length > 0 && (
@@ -175,6 +191,7 @@ export function MissingNumbersPage() {
                     >
                       {row.hotelName ?? "Unnamed hotel"}
                     </Link>
+                    <ClientStateBadge state={stateOf(row.ndid)} className="ml-2" />
                   </TableCell>
                   <TableCell className="text-sm">
                     {row.ownerName && <div>{row.ownerName}</div>}

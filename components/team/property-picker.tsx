@@ -1,12 +1,12 @@
 "use client";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
-import { Check, Plus, Search, X } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { Check, Plus, X } from "lucide-react";
+import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/ui/search-box";
 import { clientsApi, propertyLabel } from "@/lib/api/clients-api";
 import type { AssignedProperty } from "@/lib/api/team-api";
 
@@ -42,13 +42,13 @@ export function PropertyPicker({
   value: AssignedProperty[];
   onChange: (value: AssignedProperty[]) => void;
 }) {
-  const [search, setSearch] = useState("");
-  const query = useDeferredValue(search.trim());
+  const [query, setQuery] = useState("");
   const names = useNames(value);
   const results = useQuery({
     queryKey: ["clients", "list", query, "picker"],
     queryFn: () => clientsApi.list({ search: query, limit: 6 }),
     enabled: query.length >= 2,
+    placeholderData: keepPreviousData,
   });
 
   const toggle = (property: AssignedProperty) =>
@@ -86,20 +86,12 @@ export function PropertyPicker({
         </ul>
       )}
 
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search hotels by name, domain or email"
-          aria-label="Search properties to assign"
-          className="pl-8"
-        />
-      </div>
+      <SearchBox
+        onSearch={setQuery}
+        loading={results.isFetching}
+        placeholder="Search hotels by name, domain or email"
+        label="Search properties to assign"
+      />
 
       {query.length >= 2 && (
         <div className="max-h-56 overflow-y-auto rounded-lg border">

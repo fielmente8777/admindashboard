@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { BellRing, Briefcase, LoaderCircle, PhoneOff } from "lucide-react";
 import Link from "next/link";
@@ -25,12 +25,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { clientBulkApi, clientsApi, propertyLabel } from "@/lib/api/clients-api";
+import { clientStatesApi, type ClientState } from "@/lib/api/client-states-api";
+import { clientBulkApi, propertyLabel } from "@/lib/api/clients-api";
 import { formatDay } from "@/lib/api/subscriptions-api";
 import { useAuthStore } from "@/stores/auth-store";
 
 import { BulkActionBar } from "./bulk-actions";
 import { ClientSearchBox } from "./client-search-box";
+import { CLIENT_STATE_LABELS, ClientStateBadge, ClientStateBoxes } from "./client-state-boxes";
 
 type View = "clients" | "test" | "trash";
 
@@ -42,6 +44,7 @@ export function ClientsPage() {
   const [view, setView] = useState<View>("clients");
   const [search, setSearch] = useState("");
   const applySearch = useCallback((term: string) => setSearch(term), []);
+  const [state, setState] = useState<ClientState | undefined>();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // "all", a category code, or "none" (no category chosen)
   // a link from the categories screen opens the list filtered (?category=<code>)
@@ -55,10 +58,11 @@ export function ClientsPage() {
   ];
 
   const clients = useInfiniteQuery({
-    queryKey: ["clients", "list", view, search, category],
+    queryKey: ["clients", "list", view, search, category, state],
     queryFn: ({ pageParam }) =>
-      clientsApi.list({
+      clientStatesApi.list({
         search,
+        state,
         after: pageParam,
         kind: view === "test" ? "test" : "clients",
         ...(category === "all" ? {} : { businessCategory: category }),
@@ -66,6 +70,8 @@ export function ClientsPage() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: view !== "trash",
+    // the boxes and rows stay while the next search or state loads
+    placeholderData: keepPreviousData,
   });
   const trash = useQuery({
     queryKey: ["clients", "trash"],
@@ -75,10 +81,13 @@ export function ClientsPage() {
 
   function switchView(next: View) {
     setView(next);
+    setState(undefined);
     setSelected(new Set());
   }
 
   const rows = clients.data?.pages.flatMap((page) => page.items) ?? [];
+  const rowStates: Record<string, ClientState> = Object.assign({}, ...(clients.data?.pages.map((p) => p.states) ?? []));
+  const stateCounts = clients.data?.pages[0]?.stateCounts;
   const trashed = trash.data ?? [];
   const visibleIds = view === "trash" ? trashed.map((t) => t.ndid) : rows.map((r) => r.ndid);
   const names = new Map<string, string | null>([
@@ -151,6 +160,18 @@ export function ClientsPage() {
       )}
 
       {view !== "trash" && (
+        <ClientStateBoxes
+          value={state}
+          onChange={(next) => {
+            setState(next);
+            setSelected(new Set());
+          }}
+          counts={clients.isPlaceholderData ? null : stateCounts}
+          allHint={view === "test" ? "every test account" : "every client"}
+        />
+      )}
+
+      {view !== "trash" && (
         <div className="flex flex-wrap items-start gap-2 [&>*:first-child]:min-w-64 [&>*:first-child]:flex-1">
           <ClientSearchBox
             key={view}
@@ -198,7 +219,9 @@ export function ClientsPage() {
 
       {view !== "trash" && clients.data && rows.length === 0 && (
         <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {search || category !== "all"
+          {state
+            ? `No client is "${CLIENT_STATE_LABELS[state]}"${search || category !== "all" ? " for this search" : ""}.`
+            : search || category !== "all"
             ? "No client matches this search."
             : view === "test"
               ? "No test accounts. Accounts whose owner logs in with an @eazotel.com or @fielmente.com email show here."
@@ -267,7 +290,8 @@ export function ClientsPage() {
                           .join(", ")}
                   </TableCell>
                   <TableCell className="text-sm">
-                    {client.planName ?? "-"}
+                    <ClientStateBadge state={rowStates[client.ndid]} className="mb-1" />
+                    <div>{client.planName ?? "-"}</div>
                     {client.planExpiry && (
                       <div className="text-xs text-muted-foreground">
                         ends {client.planExpiry} (as recorded)

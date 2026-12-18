@@ -1,12 +1,12 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Check, Search } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { Check } from "lucide-react";
+import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/ui/search-box";
 import { clientsApi, propertyLabel, type ClientPage } from "@/lib/api/clients-api";
 
 /** The property someone picked, with the label the confirm button shows. */
@@ -38,32 +38,25 @@ export function PropertyPicker({
   /** the property it belongs to now: shown, but can't be picked again */
   current?: { ndid: string; hid: string } | null;
 }) {
-  const [search, setSearch] = useState(PropertyPicker.firstWords(initialSearch));
-  const query = useDeferredValue(search.trim());
+  const [query, setQuery] = useState(PropertyPicker.firstWords(initialSearch).trim());
 
   const results = useQuery({
     queryKey: ["clients", "property-picker", query],
     queryFn: () => PropertyPicker.search(query),
     enabled: query.length >= 2,
+    placeholderData: keepPreviousData,
   });
 
   return (
     <>
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search hotels by name, domain, email or ndid"
-          aria-label="Search clients"
-          className="pl-8"
-          autoFocus
-        />
-      </div>
+      <SearchBox
+        defaultValue={PropertyPicker.firstWords(initialSearch)}
+        onSearch={setQuery}
+        loading={results.isFetching}
+        placeholder="Search hotels by name, domain, email or ndid"
+        label="Search clients"
+        autoFocus
+      />
 
       <div className="max-h-72 min-h-24 overflow-y-auto rounded-lg border" role="listbox" aria-label="Properties">
         {query.length < 2 && <p className="p-3 text-sm text-muted-foreground">Type at least two letters.</p>}

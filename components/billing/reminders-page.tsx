@@ -27,6 +27,7 @@ import { formatDateTime } from "@/lib/format";
 
 import { BillingNav, useCan } from "./billing-nav";
 import { NoBillingAccess } from "./billing-overview-page";
+import { ClientStateBadge, useClientStateFilter } from "@/components/clients/client-state-boxes";
 import { Toggle } from "./plan-dialog";
 
 /** The template body to submit in Meta's WhatsApp Manager (Utility category, 4 values). */
@@ -66,6 +67,10 @@ export function RemindersPage() {
   const overview = useQuery({ queryKey: ["reminders", "overview"], queryFn: () => remindersApi.overview(), enabled: canView });
   const upcoming = useQuery({ queryKey: ["reminders", "upcoming"], queryFn: () => remindersApi.upcoming(7), enabled: canView });
   const log = useQuery({ queryKey: ["reminders", "log"], queryFn: () => remindersApi.log({ limit: 50 }), enabled: canView });
+  // the state boxes filter both tables by the client's subscription state
+  const states = useClientStateFilter();
+  const upcomingRows = (upcoming.data ?? []).filter((u) => states.keep(u.ndid));
+  const logRows = (log.data ?? []).filter((r) => states.keep(r.ndid));
 
   // unsaved edits only; until the first edit the form shows what the server has
   const [draft, setDraft] = useState<ReminderSettingsInput | null>(null);
@@ -102,6 +107,10 @@ export function RemindersPage() {
         description="Email and WhatsApp reminders before a plan ends, on the day, and after it for hotels that forgot to renew."
       />
       <BillingNav />
+
+      {states.boxes(upcoming.data && log.data ? [...upcoming.data, ...log.data].map((r) => r.ndid) : null, {
+        allHint: "clients on this page",
+      })}
 
       {overview.isError ? (
         <LoadFailed error={overview.error} onRetry={() => void overview.refetch()} />
@@ -217,7 +226,7 @@ export function RemindersPage() {
               <CardContent>
                 {upcoming.isPending ? (
                   <TableLoading />
-                ) : (upcoming.data ?? []).length === 0 ? (
+                ) : upcomingRows.length === 0 ? (
                   <p className="py-6 text-center text-sm text-muted-foreground">
                     {overview.data.settings.enabled ? "No reminders due this week." : "Reminders are off; this is who would get one."}
                   </p>
@@ -254,7 +263,7 @@ export function RemindersPage() {
                           <TableHead className="w-10">
                             <SelectAllCheckbox
                               selection={picked}
-                              rows={(upcoming.data ?? []).map((u) => ({ key: `${u.ndid}-${u.offsetDays}`, item: u }))}
+                              rows={upcomingRows.map((u) => ({ key: `${u.ndid}-${u.offsetDays}`, item: u }))}
                               label="Select all upcoming"
                             />
                           </TableHead>
@@ -265,7 +274,7 @@ export function RemindersPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {(upcoming.data ?? []).map((u) => (
+                      {upcomingRows.map((u) => (
                         <TableRow key={`${u.ndid}-${u.offsetDays}`} data-state={picked.has(`${u.ndid}-${u.offsetDays}`) ? "selected" : undefined}>
                           {canSend && (
                             <TableCell>
@@ -273,7 +282,10 @@ export function RemindersPage() {
                             </TableCell>
                           )}
                           <TableCell className="text-sm whitespace-nowrap">{formatDay(u.sendOn)}</TableCell>
-                          <TableCell className="text-sm">{u.hotelName ?? u.ndid}</TableCell>
+                          <TableCell className="text-sm">
+                            {u.hotelName ?? u.ndid}
+                            <ClientStateBadge state={states.stateOf(u.ndid)} className="ml-2" />
+                          </TableCell>
                           <TableCell className="text-sm">
                             {offsetLabel(u.offsetDays)}
                             <div className="text-xs text-muted-foreground">
@@ -297,7 +309,7 @@ export function RemindersPage() {
             <CardContent>
               {log.isPending ? (
                 <TableLoading />
-              ) : (log.data ?? []).length === 0 ? (
+              ) : logRows.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">No reminders sent yet.</p>
               ) : (
                 <Table>
@@ -311,10 +323,13 @@ export function RemindersPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {(log.data ?? []).map((r) => (
+                    {logRows.map((r) => (
                       <TableRow key={r.id || `${r.ndid}-${r.sentAt}`}>
                         <TableCell className="text-sm whitespace-nowrap">{formatDateTime(r.sentAt)}</TableCell>
-                        <TableCell className="text-sm">{r.hotelName ?? r.ndid}</TableCell>
+                        <TableCell className="text-sm">
+                          {r.hotelName ?? r.ndid}
+                          <ClientStateBadge state={states.stateOf(r.ndid)} className="ml-2" />
+                        </TableCell>
                         <TableCell className="text-sm">
                           {offsetLabel(r.offsetDays)}
                           <div className="text-xs text-muted-foreground">

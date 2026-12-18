@@ -30,7 +30,7 @@ export function AiOpenAiPage() {
   const canPricing = useCan("credits.pricing");
   const queryClient = useQueryClient();
   const [days, setDays] = useState("30");
-  const [editing, setEditing] = useState<TopUp | "new" | null>(null);
+  const [editing, setEditing] = useState<TopUp | "new" | "balance" | null>(null);
 
   const topUps = useQuery({ queryKey: ["ai-credits", "topups"], queryFn: () => aiCreditsApi.topUps(), enabled: canPricing });
   const costs = useQuery({ queryKey: ["ai-credits", "costs", days], queryFn: () => aiCreditsApi.costs(Number(days)), enabled: canPricing });
@@ -63,14 +63,20 @@ export function AiOpenAiPage() {
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle>Top-ups</CardTitle>
+              <CardTitle>Balance &amp; top-ups</CardTitle>
               <CardDescription>
-                First entry: the balance OpenAI shows on the day you start (note it as &ldquo;opening balance&rdquo;). Spend is counted from that day.
+                OpenAI has no API for the balance. Set the balance OpenAI&apos;s billing page shows, then record each payment:
+                Remaining = the latest balance + later top-ups − OpenAI&apos;s spend after that day.
               </CardDescription>
             </div>
-            <Button onClick={() => setEditing("new")}>
-              <Plus className="size-4" aria-hidden /> Add top-up
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => setEditing("balance")}>
+                <Plus className="size-4" aria-hidden /> Set the balance OpenAI shows
+              </Button>
+              <Button variant="outline" onClick={() => setEditing("new")}>
+                <Plus className="size-4" aria-hidden /> Add top-up
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
             {topUps.isError ? (
@@ -78,13 +84,16 @@ export function AiOpenAiPage() {
             ) : !topUps.data ? (
               <TableLoading />
             ) : topUps.data.items.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No top-ups recorded yet.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                Nothing recorded yet, so Remaining, Runway and Coverage are blank. Set the balance OpenAI shows to start.
+              </p>
             ) : (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Paid on (UTC)</TableHead>
+                      <TableHead>Day (UTC)</TableHead>
+                      <TableHead>What</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
                       <TableHead>Note</TableHead>
                       <TableHead>Recorded by</TableHead>
@@ -97,6 +106,7 @@ export function AiOpenAiPage() {
                     {topUps.data.items.map((t) => (
                       <TableRow key={t.id}>
                         <TableCell>{utcDay(t.paidOn)}</TableCell>
+                        <TableCell className="text-sm">{t.kind === "balance" ? "Balance OpenAI showed" : "Top-up"}</TableCell>
                         <TableCell className="text-right font-medium tabular-nums">{usd(t.amountUsd)}</TableCell>
                         <TableCell className="text-sm">{t.note ?? "—"}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">
@@ -113,7 +123,7 @@ export function AiOpenAiPage() {
                   </TableBody>
                 </Table>
                 <p className="mt-3 text-right text-sm">
-                  Total <span className="font-semibold tabular-nums">{usd(topUps.data.totalUsd)}</span>
+                  Top-ups in total <span className="font-semibold tabular-nums">{usd(topUps.data.totalUsd)}</span>
                 </p>
               </div>
             )}
@@ -153,7 +163,13 @@ export function AiOpenAiPage() {
         </Card>
       </div>
 
-      {editing && <TopUpDialog topUp={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <TopUpDialog
+          topUp={editing === "new" || editing === "balance" ? null : editing}
+          kind={editing === "balance" ? "balance" : "topup"}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
   );
 }
@@ -232,19 +248,33 @@ function Total({ label, value }: { label: string; value: string }) {
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 
-function TopUpDialog({ topUp, onClose }: { topUp: TopUp | null; onClose: () => void }) {
+/**
+ * Records money paid into OpenAI (topup), or the balance OpenAI's billing page shows now
+ * (balance): the latest balance restarts the count, so Remaining, Runway and Coverage work.
+ */
+export function TopUpDialog({
+  topUp,
+  kind: newKind = "topup",
+  onClose,
+}: {
+  topUp: TopUp | null;
+  kind?: TopUp["kind"];
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
+  const kind = topUp?.kind ?? newKind;
+  const balance = kind === "balance";
   const [amountUsd, setAmount] = useState(topUp?.amountUsd ?? 0);
   const [paidOn, setPaidOn] = useState(topUp?.paidOn ?? todayUtc());
   const [note, setNote] = useState(topUp?.note ?? "");
   const save = useMutation({
     mutationFn: () => {
       const body = { amountUsd, paidOn, note: note.trim() || null };
-      return topUp ? aiCreditsApi.editTopUp(topUp.id, body) : aiCreditsApi.addTopUp(body);
+      return topUp ? aiCreditsApi.editTopUp(topUp.id, body) : aiCreditsApi.addTopUp({ ...body, kind });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["ai-credits"] });
-      toast.success(topUp ? "Top-up corrected" : "Top-up recorded");
+      toast.success(balance ? "Balance saved: Remaining and Runway now count from it" : topUp ? "Top-up corrected" : "Top-up recorded");
       onClose();
     },
     onError: (error) => toast.error(error.message),
@@ -253,8 +283,23 @@ function TopUpDialog({ topUp, onClose }: { topUp: TopUp | null; onClose: () => v
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{topUp ? "Correct a top-up" : "Record a top-up"}</DialogTitle>
-          <DialogDescription>Top-ups are never deleted; a correction is logged with the old and new values.</DialogDescription>
+          <DialogTitle>
+            {balance ? (topUp ? "Correct a balance" : "Set the balance OpenAI shows") : topUp ? "Correct a top-up" : "Record a top-up"}
+          </DialogTitle>
+          <DialogDescription>
+            {balance ? (
+              <>
+                Open{" "}
+                <a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noreferrer" className="underline">
+                  OpenAI → Settings → Billing
+                </a>{" "}
+                and copy the credit balance. Remaining counts from it: later top-ups are added and OpenAI&apos;s spend
+                after that day is taken off. Set it again whenever you like.
+              </>
+            ) : (
+              "Top-ups are never deleted; a correction is logged with the old and new values."
+            )}
+          </DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -265,13 +310,21 @@ function TopUpDialog({ topUp, onClose }: { topUp: TopUp | null; onClose: () => v
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
-              <FieldLabel htmlFor="topup-amount">Amount (USD)</FieldLabel>
-              <Input id="topup-amount" type="number" min={0.01} step={0.01} value={amountUsd} onChange={(e) => setAmount(Number(e.target.value))} required />
+              <FieldLabel htmlFor="topup-amount">{balance ? "Credit balance (USD)" : "Amount (USD)"}</FieldLabel>
+              <Input
+                id="topup-amount"
+                type="number"
+                min={balance ? -10000 : 0.01}
+                step={0.01}
+                value={amountUsd}
+                onChange={(e) => setAmount(Number(e.target.value))}
+                required
+              />
             </Field>
             <Field>
-              <FieldLabel htmlFor="topup-date">Paid on</FieldLabel>
+              <FieldLabel htmlFor="topup-date">{balance ? "Seen on" : "Paid on"}</FieldLabel>
               <Input id="topup-date" type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} required />
-              <FieldDescription>The day it reached OpenAI (UTC).</FieldDescription>
+              <FieldDescription>{balance ? "Today, normally (UTC)." : "The day it reached OpenAI (UTC)."}</FieldDescription>
             </Field>
           </div>
           <Field>
@@ -282,7 +335,7 @@ function TopUpDialog({ topUp, onClose }: { topUp: TopUp | null; onClose: () => v
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={save.isPending || amountUsd <= 0 || !paidOn}>
+            <Button type="submit" disabled={save.isPending || (!balance && amountUsd <= 0) || !paidOn}>
               {save.isPending && <LoaderCircle className="size-4 animate-spin" />} Save
             </Button>
           </DialogFooter>

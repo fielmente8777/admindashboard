@@ -5,6 +5,8 @@ import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { ClientStateBadge, useClientStates } from "@/components/clients/client-state-boxes";
+
 import { NoCreditsAccess } from "@/components/ai-credits/ai-credits-nav";
 import { useCan } from "@/components/billing/billing-nav";
 import { LoadFailed, PageHeader, TableLoading } from "@/components/layout/page-states";
@@ -212,6 +214,7 @@ function Limits({ data }: { data: EmailChecks }) {
 const STATUS: Record<string, string> = { running: "Running", done: "Done", failed: "Stopped" };
 
 function Runs({ data }: { data: EmailChecks }) {
+  const { stateOf } = useClientStates();
   return (
     <Card>
       <CardHeader>
@@ -237,7 +240,10 @@ function Runs({ data }: { data: EmailChecks }) {
               <TableBody>
                 {data.runs.map((run) => (
                   <TableRow key={`${run.ndid}-${run.startedAt}`}>
-                    <TableCell className="max-w-56 truncate">{run.hotelName || run.ndid}</TableCell>
+                    <TableCell className="max-w-64">
+                      <span className="block truncate">{run.hotelName || run.ndid}</span>
+                      <ClientStateBadge state={stateOf(run.ndid)} />
+                    </TableCell>
                     <TableCell className="whitespace-nowrap">{formatDateTime(run.startedAt)}</TableCell>
                     <TableCell>{STATUS[run.status] ?? run.status}</TableCell>
                     <TableCell className="text-right tabular-nums">

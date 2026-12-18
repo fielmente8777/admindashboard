@@ -2,13 +2,16 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, Loader2, Pause, Pencil, Play, Plus, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, Loader2, Pause, Pencil, Play, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { LoadFailed, PageHeader, TableLoading } from "@/components/layout/page-states";
+import { ClientStateTag } from "@/components/clients/client-state-boxes";
+import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/ui/search-box";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,7 +21,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection, type Selection } from "@/components/bulk/bulk";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -54,8 +56,7 @@ export function AccountPage() {
   const queryClient = useQueryClient();
   const [days, setDays] = useState(30);
   const [page, setPage] = useState(1);
-  const [input, setInput] = useState("");
-  const search = useDeferredValue(input.trim());
+  const [search, setSearch] = useState("");
   const [linking, setLinking] = useState(false);
   const [creating, setCreating] = useState(false);
   const [budgetFor, setBudgetFor] = useState<CampaignRow | null>(null);
@@ -152,6 +153,7 @@ export function AccountPage() {
               <Link href={`/clients/${encodeURIComponent(link.ndid)}`} className="font-medium text-brand-navy hover:underline">
                 {targetLabel(link.target)}
               </Link>
+              <ClientStateTag ndid={link.ndid} className="ml-2" />
             </span>
             <span className="text-muted-foreground">
               {link.source === "hotel" ? "Linked by the hotel" : `Linked by ${link.linkedBy.email ?? "staff"}`} on{" "}
@@ -191,10 +193,12 @@ export function AccountPage() {
                 {perf && <span className="ml-2 text-sm font-normal text-muted-foreground">{perf.campaigns.total}</span>}
                 {performance.isFetching && !performance.isPending && <Loader2 className="ml-2 inline size-3.5 animate-spin text-muted-foreground" aria-hidden />}
               </h2>
-              <div className="relative w-full max-w-xs">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input type="search" value={input} onChange={(e) => (setInput(e.target.value), setPage(1))} placeholder="Search campaigns" aria-label="Search campaigns" className="pl-8" />
-              </div>
+              <SearchBox
+                onSearch={(term) => (setSearch(term), setPage(1))}
+                loading={performance.isFetching}
+                placeholder="Search campaigns"
+                className="max-w-xs"
+              />
             </div>
             {performance.isPending && (
               <div className="p-4">

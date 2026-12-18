@@ -12,19 +12,21 @@ import {
   Loader2,
   Plug,
   RefreshCw,
-  Search,
   Trash2,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useDeferredValue, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { LoadFailed, PageHeader, TableLoading } from "@/components/layout/page-states";
+import { ClientStateBadge, ClientStateBoxes } from "@/components/clients/client-state-boxes";
+import { AnalyticsConnections } from "./analytics-connections";
+import { SearchBox } from "@/components/ui/search-box";
+import type { ClientState } from "@/lib/api/client-states-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -76,8 +78,7 @@ export function GoogleAdsPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [filter, setFilter] = useState<AccountFilter>("all");
-  const [input, setInput] = useState("");
-  const search = useDeferredValue(input.trim());
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [linking, setLinking] = useState<GoogleAdsAccountRow | null>(null);
   const [unlinking, setUnlinking] = useState<GoogleAdsAccountRow | null>(null);
@@ -85,9 +86,16 @@ export function GoogleAdsPage() {
   const [linkingMany, setLinkingMany] = useState(false);
 
   const overview = useQuery({ queryKey: ["google-ads", "overview"], queryFn: () => googleAdsApi.overview() });
+  const [state, setState] = useState<ClientState | undefined>();
   const accounts = useQuery({
-    queryKey: ["google-ads", "accounts", filter, search, page],
-    queryFn: () => googleAdsApi.accounts({ filter, search: search || undefined, page, limit: PAGE_SIZE }),
+    queryKey: ["google-ads", "accounts", filter, search, page, state],
+    queryFn: () => googleAdsApi.accounts({ filter, search: search || undefined, page, limit: PAGE_SIZE, state }),
+    placeholderData: (previous) => previous,
+  });
+  // the state boxes: linked accounts per client state (page 1 carries the counts; kept while paging)
+  const stateCounts = useQuery({
+    queryKey: ["google-ads", "accounts", "state-counts", filter, search],
+    queryFn: () => googleAdsApi.accounts({ filter, search: search || undefined, page: 1, limit: 1 }),
     placeholderData: (previous) => previous,
   });
 
@@ -177,11 +185,22 @@ export function GoogleAdsPage() {
 
       <Tabs defaultValue="accounts" className="mt-8 gap-4">
         <TabsList variant="line">
-          <TabsTrigger value="accounts">Accounts</TabsTrigger>
+          <TabsTrigger value="accounts">Ads accounts</TabsTrigger>
+          <TabsTrigger value="analytics">Google Analytics</TabsTrigger>
           <TabsTrigger value="old-copies">Old copies in hotels</TabsTrigger>
         </TabsList>
 
         <TabsContent value="accounts">
+          <ClientStateBoxes
+            value={state}
+            onChange={(next) => {
+              setState(next);
+              setPage(1);
+            }}
+            counts={stateCounts.isPlaceholderData ? null : stateCounts.data?.stateCounts}
+            allHint="accounts linked to a client"
+          />
+
           <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="group" aria-label="Filter accounts">
             {FILTERS.map(({ id, label, hint, icon: Icon, tone, count }) => (
               <button
@@ -218,20 +237,16 @@ export function GoogleAdsPage() {
                 {accounts.data && <span className="ml-2 font-normal text-muted-foreground">{accounts.data.total} found</span>}
                 {accounts.isFetching && !accounts.isPending && <Loader2 className="ml-2 inline size-3.5 animate-spin text-muted-foreground" aria-hidden />}
               </p>
-              <div className="relative w-full max-w-xs">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input
-                  type="search"
-                  value={input}
-                  onChange={(event) => {
-                    setInput(event.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Search account name or id"
-                  aria-label="Search Google Ads accounts"
-                  className="pl-8"
-                />
-              </div>
+              <SearchBox
+                onSearch={(term) => {
+                  setSearch(term);
+                  setPage(1);
+                }}
+                loading={accounts.isFetching}
+                placeholder="Search account name or id"
+                label="Search Google Ads accounts"
+                className="max-w-xs"
+              />
             </div>
 
             {accounts.isPending && (
@@ -348,6 +363,7 @@ export function GoogleAdsPage() {
                               <Link href={`/clients/${encodeURIComponent(row.link.ndid)}`} className="font-medium text-brand-navy hover:underline">
                                 {targetLabel(row.link.target)}
                               </Link>
+                              <ClientStateBadge state={row.clientState} className="ml-2" />
                               <div className="text-[11px] text-muted-foreground">
                                 {row.link.source === "hotel" ? "linked by the hotel" : `linked by ${row.link.linkedBy.email ?? "staff"}`}
                               </div>
@@ -407,6 +423,10 @@ export function GoogleAdsPage() {
               </div>
             )}
           </div>
+        </TabsContent>
+
+        <TabsContent value="analytics">
+          <AnalyticsConnections />
         </TabsContent>
 
         <TabsContent value="old-copies">
