@@ -239,6 +239,21 @@ export interface OpenedAccount {
   accountEmail: string;
 }
 
+/**
+ * Who a property's email campaigns come from, in gian's order: a verified Amazon sender (ses),
+ * else the hotel's own mailbox, else "Hotel via Eazotel" <support@eazotel.com>.
+ */
+export interface CampaignSender {
+  hid: string;
+  name: string | null;
+  via: "ses" | "mailbox" | "eazotel";
+  fromEmail: string;
+  displayName: string | null;
+  status: string | null;
+  /** any address on this domain can be set here; null = the From cannot change here */
+  changeableDomain: string | null;
+}
+
 /** Only the fields sent change. Empty text clears a field. */
 export interface ClientChanges {
   /** also renames the booking engine records */
@@ -330,6 +345,19 @@ export class ClientsApi {
     if (query.onlyIssues) params.set("onlyIssues", "true");
     if (query.limit) params.set("limit", String(query.limit));
     return this.client.get<ClientSetupPage>(`/admin/clients/setup?${params}`);
+  }
+
+  /** Who each property's email campaigns come from (Amazon sender, own mailbox, or Eazotel). */
+  getCampaignSenders(ndid: string): Promise<CampaignSender[]> {
+    return this.client.get<CampaignSender[]>(`/admin/clients/${encodeURIComponent(ndid)}/campaign-senders`);
+  }
+
+  /** Changes the From address of a property's Amazon sender (an address on its verified domain). */
+  changeCampaignSender(ndid: string, hid: string, body: { fromEmail: string; displayName?: string }): Promise<CampaignSender[]> {
+    return this.client.put<CampaignSender[]>(
+      `/admin/clients/${encodeURIComponent(ndid)}/campaign-senders/${encodeURIComponent(hid)}`,
+      body,
+    );
   }
 
   /** The client's own emails and WhatsApp numbers, to suggest while typing recipients. */

@@ -211,6 +211,12 @@ export function describeAction(entry: AuditEntry): string {
       }`;
     case "client.exotel_keys_saved":
       return `Saved Exotel keys (number ${String(entry.details?.virtualNumber ?? "")}) for property ${String(entry.details?.hid ?? "")}`;
+    case "client.campaign_sender_changed": {
+      const to = (entry.changes?.fromEmail as { to?: unknown } | undefined)?.to;
+      return to
+        ? `Campaign emails now come from ${String(to)} (property ${String(entry.details?.hid ?? "")})`
+        : `Changed the campaign sender name for property ${String(entry.details?.hid ?? "")}`;
+    }
     case "client.meta_sign_in_link":
       return `Made a Sign in with Meta link for property ${String(entry.details?.hid ?? "")}`;
     case "client.business_category_changed":
