@@ -32,6 +32,7 @@ export const AUDIT_ACTIONS = [
   { id: "client.integration_disconnected", label: "App disconnected" },
   { id: "client.exotel_keys_saved", label: "Exotel keys saved" },
   { id: "client.meta_sign_in_link", label: "Meta sign-in link made" },
+  { id: "client.campaign_sender_changed", label: "Campaign sender changed" },
   { id: "client.business_category_changed", label: "Business category changed" },
   { id: "business_category.created", label: "Business category added" },
   { id: "business_category.updated", label: "Business category changed" },
