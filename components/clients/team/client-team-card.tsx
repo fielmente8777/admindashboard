@@ -9,7 +9,6 @@ import {
   MailWarning,
   MoreHorizontal,
   Pencil,
-  Search,
   Send,
   ShieldCheck,
   Trash2,
@@ -22,6 +21,7 @@ import { toast } from "sonner";
 import { useCan } from "@/components/billing/billing-nav";
 import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection, type Selection } from "@/components/bulk/bulk";
 import { useConfirmAction } from "@/components/trade-directory/confirm-action";
+import { SearchBox } from "@/components/ui/search-box";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,7 +32,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
@@ -185,15 +184,13 @@ export function ClientTeamCard({ ndid }: { ndid: string }) {
         {team.data && (
           <>
             {stats.total > 5 && (
-              <div className="relative max-w-sm">
-                <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search name, email, phone or property"
-                  className="pl-8"
-                />
-              </div>
+              <SearchBox
+                onSearch={setSearch}
+                defaultValue={search}
+                debounceMs={0}
+                placeholder="Search name, email, phone or property"
+                className="max-w-sm"
+              />
             )}
             {canManage && (
               <BulkBar

@@ -1,4 +1,5 @@
 import { adminClient } from "./admin-client";
+import type { ClientState, ClientStateCounts } from "./client-states-api";
 import type { ApiClient } from "./api-client";
 
 /** -1 means unlimited. */
@@ -208,6 +209,8 @@ export interface PaymentQuery {
   /** YYYY-MM-DD, India time */
   from?: string;
   to?: string;
+  /** only payments of clients in this subscription state */
+  state?: ClientState;
 }
 
 /** gian-new's /api/v1/admin/billing. Amounts from the API are paise for payments, rupees for prices. */
@@ -218,9 +221,9 @@ export class BillingApi {
     return this.client.get<BillingOverview>("/admin/billing/overview");
   }
 
-  payments(query: PaymentQuery): Promise<{ items: Payment[]; total: number }> {
+  payments(query: PaymentQuery): Promise<{ items: Payment[]; total: number; stateCounts?: ClientStateCounts }> {
     const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) });
-    for (const key of ["status", "ndid", "source", "kind", "from", "to"] as const) {
+    for (const key of ["status", "ndid", "source", "kind", "from", "to", "state"] as const) {
       const value = query[key];
       if (value) params.set(key, value);
     }

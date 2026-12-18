@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Eye, EyeOff, ExternalLink, RotateCcw, Search } from "lucide-react";
+import { Eye, EyeOff, ExternalLink, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -11,7 +11,9 @@ import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/compone
 import { LoadFailed, NoAccess, PageHeader, TableLoading } from "@/components/layout/page-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ClientStateBadge, ClientStateBoxes, useClientStates } from "@/components/clients/client-state-boxes";
+import { SearchBox } from "@/components/ui/search-box";
+import type { ClientState } from "@/lib/api/client-states-api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingPageLink } from "@/lib/api/booking-engine-api";
@@ -56,6 +58,8 @@ export function EngineListingPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("listed");
   const [search, setSearch] = useState("");
+  const [state, setState] = useState<ClientState | undefined>();
+  const { stateOf, countsFor } = useClientStates();
   const picked = useSelection<ListingRow>(100);
 
   const list = useQuery({ queryKey: ["engine-listing"], queryFn: () => recordsApi.listing(), enabled: canView });
@@ -70,7 +74,8 @@ export function EngineListingPage() {
   });
 
   const all = useMemo(() => list.data ?? [], [list.data]);
-  const rows = useMemo(() => {
+  // the properties the search and the Show filter leave; the state boxes count their clients
+  const matching = useMemo(() => {
     const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter((r) => {
       const text = `${r.name} ${r.city} ${r.ndid} ${r.hid}`.toLowerCase();
@@ -81,6 +86,7 @@ export function EngineListingPage() {
       return true;
     });
   }, [all, filter, search]);
+  const rows = state ? matching.filter((r) => stateOf(r.ndid) === state) : matching;
 
   if (!canView) return <NoAccess />;
 
@@ -114,11 +120,21 @@ export function EngineListingPage() {
         </div>
       )}
 
+      <ClientStateBoxes
+        value={state}
+        onChange={setState}
+        counts={list.data ? countsFor(matching.map((r) => r.ndid)) : null}
+        allHint="clients of the properties below"
+      />
+
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Hotel, city or ndid" aria-label="Find a property" className="pl-8" />
-        </div>
+        <SearchBox
+          onSearch={setSearch}
+          debounceMs={0}
+          placeholder="Hotel, city or ndid"
+          label="Find a property"
+          className="max-w-xs"
+        />
         <Select items={FILTERS} value={filter} onValueChange={(v) => v && setFilter(v as Filter)}>
           <SelectTrigger className="w-64" aria-label="Show">
             <SelectValue />
@@ -178,7 +194,10 @@ export function EngineListingPage() {
                     </TableCell>
                   )}
                   <TableCell>
-                    <div className="font-medium">{r.name}</div>
+                    <div className="flex flex-wrap items-center gap-2 font-medium">
+                      {r.name}
+                      <ClientStateBadge state={stateOf(r.ndid)} />
+                    </div>
                     <div className="text-xs text-muted-foreground">
                       {[r.city, `ndid ${r.ndid.slice(0, 8)}…`, `hid ${r.hid}`].filter(Boolean).join(" · ")}
                     </div>
