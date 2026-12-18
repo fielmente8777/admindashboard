@@ -20,13 +20,12 @@ import {
   Phone,
   Plus,
   RotateCcw,
-  Search,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { LoadFailed, NoAccess, PageHeader, TableLoading } from "@/components/layout/page-states";
@@ -48,7 +47,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/ui/search-box";
+import { ClientSearchBox } from "@/components/clients/client-search-box";
+import { ClientStateTag } from "@/components/clients/client-state-boxes";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   tradeDirectoryApi,
@@ -89,6 +90,9 @@ const STATUS_BADGE: Record<PartnerStatus, string> = {
  * The console's Trade Directory: one list for Eazotel's directory and every client's own contacts
  * (who added each row is shown), imports, access requests and all outreach.
  */
+/** The client picker searches only to suggest hotels; picking one sets the pool. */
+const ignoreSearch = () => {};
+
 export function TradeDirectoryPage() {
   const canManage = useAuthStore((s) => s.user?.permissions.includes("trade_directory.manage") ?? false);
   const requestedTab = useSearchParams().get("tab");
@@ -153,7 +157,6 @@ function ContactsPanel() {
   const [ndid, setNdid] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Omit<PartnerFilter, "search">>({});
-  const deferredSearch = useDeferredValue(search.trim());
   const [editing, setEditing] = useState<Partner | null>(null);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -169,7 +172,7 @@ function ContactsPanel() {
 
   const clientNdid = pool === "client" ? ndid.trim() : undefined;
   const ready = pool !== "client" || Boolean(clientNdid);
-  const fullFilter: PartnerFilter = { ...filter, search: deferredSearch || undefined };
+  const fullFilter: PartnerFilter = { ...filter, search: search || undefined };
   const listKey = JSON.stringify([pool, clientNdid, fullFilter]);
 
   // a new list or filter clears the ticks
@@ -325,7 +328,15 @@ function ContactsPanel() {
           </div>
         </div>
         {pool === "client" && (
-          <Input className="w-full sm:w-44" placeholder="Client ndid" value={ndid} onChange={(e) => setNdid(e.target.value)} aria-label="Client ndid" />
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <ClientSearchBox
+              onSearch={ignoreSearch}
+              onPick={setNdid}
+              placeholder="Find the client: name, email or ndid"
+              className="mb-0 w-full sm:w-72"
+            />
+            {clientNdid && <ClientStateTag ndid={clientNdid} />}
+          </div>
         )}
         <div className="grid grid-cols-3 gap-2 sm:ml-auto sm:flex">
           <ExportMenu
@@ -360,15 +371,11 @@ function ContactsPanel() {
       )}
 
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <div className="relative col-span-2 min-w-0 sm:min-w-56 sm:flex-1">
-          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input
-            className="pl-8"
-            placeholder="Search agency, person, city, phone or email"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
+        <SearchBox
+          onSearch={setSearch}
+          placeholder="Search agency, person, city, phone or email"
+          className="col-span-2 min-w-0 sm:min-w-56 sm:flex-1"
+        />
         <NativeSelect
           label="State"
           value={filter.state ?? ""}
@@ -425,7 +432,7 @@ function ContactsPanel() {
         />
       </div>
 
-      {!ready && <p className="text-sm text-muted-foreground">Type the client&apos;s ndid to see their contacts.</p>}
+      {!ready && <p className="text-sm text-muted-foreground">Find the client above and pick it from the list to see their contacts.</p>}
       {ready && list.isPending && <TableLoading />}
       {list.error && <LoadFailed error={list.error} onRetry={() => list.refetch()} />}
       {ready && list.data && (

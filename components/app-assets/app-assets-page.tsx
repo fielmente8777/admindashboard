@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { useCan } from "@/components/billing/billing-nav";
 import { LoadFailed, NoAccess, PageHeader, TableLoading } from "@/components/layout/page-states";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/ui/search-box";
 import { appAssetsApi, type AppAssetKind } from "@/lib/api/app-assets-api";
 import { cn } from "@/lib/utils";
 
@@ -126,13 +126,12 @@ function Assets() {
                   </Button>
                 ))}
               </div>
-              <Input
-                type="search"
-                className="w-full sm:ml-auto sm:w-64"
+              <SearchBox
+                onSearch={setSearch}
+                debounceMs={0}
+                className="sm:ml-auto sm:w-64"
                 placeholder="Search name or key"
-                aria-label="Search assets"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                label="Search assets"
               />
             </div>
           )}

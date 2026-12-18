@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
 import { useCan } from "@/components/billing/billing-nav";
+import { ClientStateBadge, useClientStateFilter } from "@/components/clients/client-state-boxes";
 import { LoadFailed, NoAccess, PageHeader, TableLoading } from "@/components/layout/page-states";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -18,8 +19,10 @@ export function GrmPage() {
 
 function Overview() {
   const summary = useQuery({ queryKey: ["grm", "summary"], queryFn: () => grmApi.summary(), refetchInterval: 60_000 });
-  const rows = summary.data ?? [];
-  const open = rows.reduce((n, r) => n + r.pending + r.inProgress, 0);
+  const states = useClientStateFilter();
+  const all = summary.data ?? [];
+  const rows = all.filter((r) => states.keep(r.ndid));
+  const open = all.reduce((n, r) => n + r.pending + r.inProgress, 0);
 
   return (
     <>
@@ -27,14 +30,17 @@ function Overview() {
         title="Guest requests (GRM)"
         description={
           summary.data
-            ? `${rows.length} ${rows.length === 1 ? "property uses" : "properties use"} GRM · ${open} open ${open === 1 ? "request" : "requests"}. Open a hotel to see and handle its requests.`
+            ? `${all.length} ${all.length === 1 ? "property uses" : "properties use"} GRM · ${open} open ${open === 1 ? "request" : "requests"}. Open a hotel to see and handle its requests.`
             : "Requests and emergency alerts guests send from the QR code in their room."
         }
       />
+      {states.boxes(summary.data ? all.map((r) => r.ndid) : null, { allHint: "clients using GRM" })}
       {summary.isPending && <TableLoading />}
       {summary.error && <LoadFailed error={summary.error} onRetry={() => void summary.refetch()} />}
       {summary.data && rows.length === 0 && (
-        <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">No guest has sent a request yet.</p>
+        <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+          {states.state ? "No GRM client is in this state." : "No guest has sent a request yet."}
+        </p>
       )}
       {rows.length > 0 && (
         <div className="rounded-xl border">
@@ -57,6 +63,7 @@ function Overview() {
                     <Link href={`/clients/${encodeURIComponent(r.ndid)}?tab=grm&hid=${encodeURIComponent(r.hid)}`} className="font-medium hover:underline">
                       {r.hotelName ?? "Unknown client"}
                     </Link>
+                    <ClientStateBadge state={states.stateOf(r.ndid)} className="ml-2" />
                     <p className="text-xs text-muted-foreground">{r.property ?? r.hid}</p>
                   </TableCell>
                   <TableCell className="text-right">

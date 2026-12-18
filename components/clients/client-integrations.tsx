@@ -1,9 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Megaphone, Plus, RefreshCw, Search, Unlink } from "lucide-react";
+import { Loader2, Megaphone, Plus, RefreshCw, Unlink } from "lucide-react";
 import Link from "next/link";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { useCan } from "@/components/billing/billing-nav";
@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/ui/search-box";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -272,8 +272,8 @@ function UnlinkPageButton({ page }: { page: MetaPage }) {
 /** Pick pages from every Meta sign-in and send their leads to one of this client's properties. */
 function AddPagesDialog({ client, pages, onClose }: { client: ClientInfo; pages: MetaPage[]; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [input, setInput] = useState(PropertyNames.firstWord(client.hotelName));
-  const search = useDeferredValue(input.trim().toLowerCase());
+  const [term, setTerm] = useState(PropertyNames.firstWord(client.hotelName).trim());
+  const search = term.toLowerCase();
   const [chosen, setChosen] = useState<Map<string, MetaPage>>(new Map());
   const [hid, setHid] = useState(client.properties[0]?.hid ?? "");
   const [failed, setFailed] = useState<{ name: string; why: string }[]>([]);
@@ -322,26 +322,19 @@ function AddPagesDialog({ client, pages, onClose }: { client: ClientInfo; pages:
           </DialogDescription>
         </DialogHeader>
 
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            type="search"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Search page name, id or Instagram"
-            aria-label="Search pages"
-            className="pl-8"
-            autoFocus
-          />
-        </div>
+        <SearchBox
+          defaultValue={PropertyNames.firstWord(client.hotelName)}
+          onSearch={setTerm}
+          debounceMs={0}
+          placeholder="Search page name, id or Instagram"
+          label="Search pages"
+          autoFocus
+        />
 
         <ul className="max-h-72 min-h-24 overflow-y-auto rounded-lg border" aria-label="Pages">
           {choices.length === 0 && (
             <li className="p-3 text-sm text-muted-foreground">
-              No page matches{search ? ` "${input.trim()}"` : ""}. Clear the search to see every page.
+              No page matches{search ? ` "${term}"` : ""}. Clear the search to see every page.
             </li>
           )}
           {choices.map((p) => (
@@ -573,8 +566,7 @@ function ClientGoogleAdsCard({ client }: { client: ClientInfo }) {
 /** Pick Google Ads accounts (any connected sign-in reaches) and link them to one of this client's properties. */
 function AddAccountsDialog({ client, onClose }: { client: ClientInfo; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [input, setInput] = useState(PropertyNames.firstWord(client.hotelName));
-  const search = useDeferredValue(input.trim());
+  const [search, setTerm] = useState(PropertyNames.firstWord(client.hotelName).trim());
   const [chosen, setChosen] = useState<Map<string, GoogleAdsAccountRow>>(new Map());
   const [hid, setHid] = useState(client.properties[0]?.hid ?? "");
   const [failed, setFailed] = useState<{ name: string; why: string }[]>([]);
@@ -633,21 +625,14 @@ function AddAccountsDialog({ client, onClose }: { client: ClientInfo; onClose: (
           </DialogDescription>
         </DialogHeader>
 
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            type="search"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Search account name or id"
-            aria-label="Search Google Ads accounts"
-            className="pl-8"
-            autoFocus
-          />
-        </div>
+        <SearchBox
+          defaultValue={PropertyNames.firstWord(client.hotelName)}
+          onSearch={setTerm}
+          loading={found.isFetching}
+          placeholder="Search account name or id"
+          label="Search Google Ads accounts"
+          autoFocus
+        />
 
         <ul className="max-h-72 min-h-24 overflow-y-auto rounded-lg border" aria-label="Google Ads accounts">
           {found.isPending && <li className="p-3 text-sm text-muted-foreground">Loading…</li>}

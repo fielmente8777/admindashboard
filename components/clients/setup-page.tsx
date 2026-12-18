@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import {
   BellOff,
@@ -33,13 +33,14 @@ import {
   type LeadSource,
   type PropertySetup,
   type SetupIssue,
-  type SetupStatusFilter,
   type SubscriptionStatus,
   type SourceAlerts,
 } from "@/lib/api/clients-api";
+import { clientStatesApi, type ClientState } from "@/lib/api/client-states-api";
 
 import { BackLink } from "./back-link";
 import { ClientSearchBox } from "./client-search-box";
+import { ClientStateBoxes, useClientStateCounts } from "./client-state-boxes";
 import { ContactInput, normalizeContact } from "./contact-input";
 
 const ISSUE_TEXT: Record<SetupIssue, string> = {
@@ -57,12 +58,6 @@ const SUBSCRIPTION_BADGE: Record<SubscriptionStatus, { label: string; className:
   none: { label: "No subscription", className: "text-muted-foreground" },
 };
 
-const STATUS_TABS: { value: SetupStatusFilter; label: string }[] = [
-  { value: "active", label: "Active subscription" },
-  { value: "inactive", label: "Not active" },
-  { value: "test", label: "Test accounts" },
-  { value: "all", label: "All" },
-];
 
 const GRID = "grid gap-4 px-4 py-4 md:grid-cols-2 xl:grid-cols-[1.5rem_12rem_repeat(4,minmax(0,1fr))_5rem]";
 
@@ -591,13 +586,16 @@ export function SetupPage() {
   const canEdit = useCan("clients.edit");
   const [search, setSearch] = useState("");
   const [onlyIssues, setOnlyIssues] = useState(true);
-  const [status, setStatus] = useState<SetupStatusFilter>("active");
+  const [test, setTest] = useState(false);
+  const [state, setState] = useState<ClientState | undefined>();
+  const stateCounts = useClientStateCounts({ kind: test ? "test" : "clients", search });
   const applySearch = useCallback((term: string) => setSearch(term), []);
   const picked = useSelection<Row>();
 
   const setup = useInfiniteQuery({
-    queryKey: ["clients", "setup", search, onlyIssues, status],
-    queryFn: ({ pageParam }) => clientsApi.setup({ after: pageParam, search, onlyIssues, status }),
+    queryKey: ["clients", "setup", search, onlyIssues, test, state],
+    queryFn: ({ pageParam }) => clientStatesApi.setup({ after: pageParam, search, onlyIssues, test, state }),
+    placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
@@ -619,26 +617,31 @@ export function SetupPage() {
         leads last month.
       </p>
 
+      <nav aria-label="Client lists" className="mb-4 flex gap-1 border-b">
+        {[false, true].map((t) => (
+          <button
+            key={String(t)}
+            type="button"
+            aria-current={test === t ? "page" : undefined}
+            onClick={() => {
+              setTest(t);
+              setState(undefined);
+            }}
+            className={cn(
+              "-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+              test === t ? "border-brand-orange text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t ? "Test" : "Clients"}
+          </button>
+        ))}
+      </nav>
+
+      <ClientStateBoxes value={state} onChange={setState} counts={stateCounts} />
+
       <div className="mb-4 flex flex-wrap items-start gap-3">
         <div className="min-w-64 flex-1">
-          <ClientSearchBox kind={status === "test" ? "test" : "clients"} onSearch={applySearch} />
-        </div>
-        <div role="tablist" aria-label="Which clients" className="flex flex-wrap rounded-lg bg-muted p-0.5 text-sm">
-          {STATUS_TABS.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={status === tab.value}
-              onClick={() => setStatus(tab.value)}
-              className={cn(
-                "rounded-md px-3 py-1.5 font-medium transition",
-                status === tab.value ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
+          <ClientSearchBox key={String(test)} kind={test ? "test" : "clients"} onSearch={applySearch} className="mb-0" />
         </div>
         <div role="tablist" aria-label="Which properties" className="flex rounded-lg bg-muted p-0.5 text-sm">
           {[

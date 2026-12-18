@@ -5,6 +5,7 @@ import { CalendarClock, ChevronLeft, ChevronRight, FlaskConical, IndianRupee, Re
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { ClientStateBadge, ClientStateBoxes, useClientStates } from "@/components/clients/client-state-boxes";
 import { LoadFailed, PageHeader, TableLoading } from "@/components/layout/page-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -182,6 +183,16 @@ export function PaymentsTable({ ndid, title = "Payments" }: { ndid?: string; tit
     queryFn: () => billingApi.payments(query),
     placeholderData: keepPreviousData,
   });
+  // the state boxes: payments per client state, for the same filters (not the picked state or page)
+  const { state } = query;
+  const counted: PaymentQuery = { ...query, page: 1, pageSize: 5, state: undefined };
+  const counts = useQuery({
+    queryKey: ["billing", "payments", "state-counts", counted],
+    queryFn: () => billingApi.payments(counted),
+    enabled: !ndid,
+    placeholderData: keepPreviousData,
+  });
+  const { stateOf } = useClientStates();
   const set = (changes: Partial<PaymentQuery>) => setQuery((q) => ({ ...q, page: 1, ...changes }));
   const pages = Math.max(1, Math.ceil((payments.data?.total ?? 0) / PAGE_SIZE));
 
@@ -259,6 +270,14 @@ export function PaymentsTable({ ndid, title = "Payments" }: { ndid?: string; tit
         </div>
       </CardHeader>
       <CardContent>
+        {!ndid && (
+          <ClientStateBoxes
+            value={state}
+            onChange={(next) => set({ state: next })}
+            counts={counts.isPlaceholderData ? null : counts.data?.stateCounts}
+            allHint="payments of every client"
+          />
+        )}
         {payments.isError ? (
           <LoadFailed error={payments.error} onRetry={() => void payments.refetch()} />
         ) : !payments.data ? (
@@ -288,6 +307,7 @@ export function PaymentsTable({ ndid, title = "Payments" }: { ndid?: string; tit
                         <Link href={`/clients/${encodeURIComponent(p.ndid)}`} className="font-medium hover:underline">
                           {p.hotelName ?? p.ndid}
                         </Link>
+                        <ClientStateBadge state={stateOf(p.ndid)} className="ml-2" />
                       </TableCell>
                     )}
                     <TableCell>
