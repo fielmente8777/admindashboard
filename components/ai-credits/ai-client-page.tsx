@@ -22,6 +22,7 @@ import { aiCreditsApi, credits, requestKey, usd, type AiClientDetail, type Usage
 import { formatDateTime } from "@/lib/format";
 
 import { AiCreditsNav, LevelBadge, NoCreditsAccess } from "./ai-credits-nav";
+import { LeadUsageCard } from "./lead-usage-card";
 
 const TYPE_LABEL = { purchase: "Recharge", usage: "AI usage", adjustment: "Staff change" } as const;
 
@@ -105,6 +106,8 @@ export function AiClientPage() {
             <UsageCard title="By feature" rows={c.usage.byService} usage={c.usage} />
             <UsageCard title="By model" rows={c.usage.byModel} usage={c.usage} />
           </div>
+
+          <LeadUsageCard ndid={ndid} />
 
           <Ledger ndid={ndid} />
         </div>

@@ -56,6 +56,47 @@ export interface AiClientDetail extends AiClientRow {
   };
 }
 
+export type ChatApp = "whatsapp" | "instagram" | "website_chatbot";
+
+/** One lead's AI use: every AI reply in its chat. */
+export interface ChatUsageRow {
+  chatId: string;
+  app: ChatApp;
+  name: string | null;
+  contact: string | null;
+  /** answered; failed replies are never charged */
+  replies: number;
+  failed: number;
+  credits: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  costUsd: number;
+  lastUsedAt: string;
+  /** null when no lead has this chat or phone number */
+  lead: { id: string; hid: string; name: string | null; stage: string | null; source: string | null } | null;
+}
+
+export interface ChatUsage {
+  items: ChatUsageRow[];
+  page: number;
+  limit: number;
+  total: number;
+  /** every chat of the period, whatever the search */
+  totals: { chats: number; replies: number; failed: number; credits: number; totalTokens: number; costUsd: number };
+  /** replies saved before chats were, so no lead can be named */
+  unlinked: { replies: number; credits: number };
+}
+
+export interface ChatUsageQuery {
+  days: number;
+  app?: ChatApp;
+  search?: string;
+  sort?: "credits" | "replies" | "recent";
+  page: number;
+  limit?: number;
+}
+
 export interface LedgerEntry {
   id: string;
   type: "purchase" | "usage" | "adjustment";
@@ -99,6 +140,8 @@ export interface SyncStatus {
 export interface PoolSettings {
   lowPoolUsd: number;
   lowRunwayDays: number;
+  /** alerts sent for one problem before going quiet, one a day (1 to 30) */
+  alertMaxReminders: number;
   alertEmails: string[];
   /** told on WhatsApp from Eazotel's own number when OpenAI needs money */
   alertWhatsappNumbers: string[];
@@ -345,6 +388,10 @@ export class AiCreditsApi {
   }
   clientWallet(ndid: string): Promise<AiClientDetail> {
     return this.client.get(`/admin/ai-credits/clients/${encodeURIComponent(ndid)}`);
+  }
+  /** Credits per lead: what the AI's replies in each guest chat cost. */
+  chatUsage(ndid: string, q: ChatUsageQuery): Promise<ChatUsage> {
+    return this.client.get(`/admin/ai-credits/clients/${encodeURIComponent(ndid)}/chats${qs({ ...q })}`);
   }
   transactions(ndid: string, before?: string): Promise<Page<LedgerEntry>> {
     return this.client.get(`/admin/ai-credits/clients/${encodeURIComponent(ndid)}/transactions${qs({ before, limit: 25 })}`);

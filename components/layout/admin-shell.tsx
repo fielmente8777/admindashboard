@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Activity,
   ChartNoAxesCombined,
   Archive,
   BookUser,
@@ -107,6 +108,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/google-ads",
     label: "Google Ads",
     icon: ChartNoAxesCombined,
+    permission: "google_ads.manage",
+  },
+  {
+    href: "/google-analytics",
+    label: "Google Analytics",
+    icon: Activity,
     permission: "google_ads.manage",
   },
   {

@@ -100,6 +100,7 @@ function SettingsForm({ initial }: { initial: AiSettings }) {
   const [creditsForm, setCredits] = useState(initial.credits);
   const [lowPoolUsd, setLowPool] = useState(initial.pool.lowPoolUsd);
   const [lowRunwayDays, setRunway] = useState(initial.pool.lowRunwayDays);
+  const [maxReminders, setMaxReminders] = useState(initial.pool.alertMaxReminders ?? 3);
   const [rate, setRate] = useState(initial.pool.usdInrRate === null ? "" : String(initial.pool.usdInrRate));
   const [emails, setEmails] = useState(initial.pool.alertEmails.join("\n"));
   const [phones, setPhones] = useState((initial.pool.alertWhatsappNumbers ?? []).join("\n"));
@@ -147,6 +148,7 @@ function SettingsForm({ initial }: { initial: AiSettings }) {
         pool: {
           lowPoolUsd,
           lowRunwayDays,
+          alertMaxReminders: maxReminders,
           usdInrRate: rate.trim() ? Number(rate) : null,
           alertEmails: emails.split(/[\s,]+/).map((e) => e.trim()).filter(Boolean),
           alertWhatsappNumbers: phoneList,
@@ -241,8 +243,8 @@ function SettingsForm({ initial }: { initial: AiSettings }) {
             <div>
               <CardTitle>OpenAI alerts</CardTitle>
               <CardDescription>
-                Checked every 15 minutes. <b>Out of credit</b> (OpenAI refusing calls, AI replies failing) goes out at once and
-                every 6 hours while it lasts; a <b>low balance</b> once a day. Emailed to Eazotel support (support@eazotel.com,
+                Checked every 15 minutes, for a <b>low balance</b> and for <b>out of credit</b> (OpenAI refusing calls, AI
+                replies failing). At most one message a day, and none after the number set below until money is added. Emailed to Eazotel support (support@eazotel.com,
                 always), every active super admin and the addresses below; sent on WhatsApp to the numbers below.
               </CardDescription>
             </div>
@@ -259,6 +261,20 @@ function SettingsForm({ initial }: { initial: AiSettings }) {
           <Field>
             <FieldLabel htmlFor="set-runway">Alert when it lasts fewer than (days)</FieldLabel>
             <Input id="set-runway" type="number" min={0} step="any" value={lowRunwayDays} onChange={(e) => setRunway(Number(e.target.value))} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="set-max-reminders">Messages per problem, at most</FieldLabel>
+            <Input
+              id="set-max-reminders"
+              type="number"
+              min={1}
+              max={30}
+              step={1}
+              required
+              value={maxReminders}
+              onChange={(e) => setMaxReminders(Number(e.target.value))}
+            />
+            <FieldDescription>One a day by email and WhatsApp, then quiet. Counts from 1 again once the problem is solved.</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="set-rate">USD → INR rate</FieldLabel>
