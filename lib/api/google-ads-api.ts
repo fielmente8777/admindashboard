@@ -90,6 +90,51 @@ export interface AnalyticsConnectionRow {
   clientState: ClientState;
 }
 
+export interface AnalyticsDay {
+  date: string;
+  users: number;
+  newUsers: number;
+  sessions: number;
+  pageViews: number;
+  eventCount: number;
+  /** seconds */
+  avgSessionDuration: number;
+  /** 0 to 1 */
+  bounceRate: number;
+}
+
+/** One property's Google Analytics page. A part is null when Google didn't give it. */
+export interface AnalyticsReports {
+  range: { startDate: string; endDate: string };
+  /** the same number of days just before */
+  previousRange: { startDate: string; endDate: string };
+  overview: AnalyticsDay[];
+  previousOverview: AnalyticsDay[];
+  trafficSources: {
+    channels: { channel: string; sessions: number; users: number }[];
+    sources: { source: string; medium: string; sessions: number; users: number }[];
+  } | null;
+  pages:
+    | { pageName: string; pagePath: string; fullUrl: string; views: number; users: number; bounceRate: number; avgDuration: number }[]
+    | null;
+  conversions: {
+    events: { eventName: string; eventCount: number; users: number }[];
+    conversions: { eventName: string; conversions: number; users: number }[];
+    guestActions: { whatsapp: number; call: number; form: number };
+  } | null;
+  devices: {
+    devices: { name: string; value: number; sessions: number }[];
+    browsers: { name: string; value: number }[];
+    operatingSystems: { name: string; value: number }[];
+  } | null;
+  geo: {
+    countries: { country: string; countryCode: string; users: number }[];
+    cities: { country: string; city: string; users: number }[];
+  } | null;
+  search: { siteUrl: string; queries: { keyword: string; clicks: number; impressions: number; ctr: number; position: number }[] } | null;
+  failed: string[];
+}
+
 export interface GoogleAdsAccountRow {
   customerId: string;
   /** subscription state of the linked client; null when not linked */
@@ -273,6 +318,15 @@ export class GoogleAdsApi {
   /** Every hotel property's Google Analytics connection, with its client's subscription state. */
   analytics(query: { search?: string; state?: ClientState }): Promise<{ items: AnalyticsConnectionRow[]; stateCounts: ClientStateCounts }> {
     return this.client.get(`/admin/google-ads/analytics?${qs(query)}`);
+  }
+
+  /** One property's Analytics report, read from Google with the hotel's own login. */
+  analyticsReports(
+    ndid: string,
+    hid: string,
+    range: { startDate: string; endDate: string },
+  ): Promise<{ connection: AnalyticsConnectionRow; reports: AnalyticsReports }> {
+    return this.client.get(`/admin/google-ads/analytics/${enc(ndid)}/${enc(hid)}?${qs(range)}`);
   }
 
   account(customerId: string): Promise<GoogleAdsAccountRow & { runs: SyncRun[] }> {

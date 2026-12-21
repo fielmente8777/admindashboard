@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { BarChart3 } from "lucide-react";
+import { BarChart3, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -14,8 +14,8 @@ import { googleAdsApi } from "@/lib/api/google-ads-api";
 
 /**
  * Every hotel property connected to Google Analytics: which Analytics property and through
- * which Google login, with the client's subscription state. Read only: a hotel connects or
- * changes its own Analytics on its dashboard.
+ * which Google login, with the client's subscription state. Each opens
+ * its report. Read only: a hotel connects or changes its own Analytics on its dashboard.
  */
 export function AnalyticsConnections() {
   const [search, setSearch] = useState("");
@@ -70,6 +70,9 @@ export function AnalyticsConnections() {
                 <TableHead>Subscription</TableHead>
                 <TableHead>Analytics property</TableHead>
                 <TableHead>Google login</TableHead>
+                <TableHead>
+                  <span className="sr-only">Report</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -92,6 +95,16 @@ export function AnalyticsConnections() {
                   </TableCell>
                   <TableCell className="font-mono text-xs">{r.propertyId ?? "—"}</TableCell>
                   <TableCell className="text-sm">{r.googleEmail ?? "—"}</TableCell>
+                  <TableCell className="text-right">
+                    {r.ndid && r.propertyId && (
+                      <Link
+                        href={`/google-analytics/${encodeURIComponent(r.ndid)}/${encodeURIComponent(r.hid)}`}
+                        className="inline-flex items-center gap-1 text-sm font-medium whitespace-nowrap text-brand-navy hover:underline"
+                      >
+                        See analytics <ChevronRight className="size-4" aria-hidden />
+                      </Link>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

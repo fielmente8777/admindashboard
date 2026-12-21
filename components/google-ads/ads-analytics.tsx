@@ -54,7 +54,7 @@ const KPIS: Kpi[] = [
 ];
 
 /** change against the previous period, green when it is good */
-function Delta({ now, before, lowerIsBetter }: { now: number; before: number | undefined; lowerIsBetter?: boolean }) {
+export function Delta({ now, before, lowerIsBetter }: { now: number; before: number | undefined; lowerIsBetter?: boolean }) {
   if (before === undefined) return null;
   if (before === 0) return now === 0 ? <span className="text-xs text-muted-foreground">no change</span> : <span className="text-xs text-muted-foreground">new</span>;
   const change = (now - before) / before;
