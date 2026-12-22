@@ -22,6 +22,9 @@ const TABS = [
   { href: "/billing/zoho", label: "Overview" },
   { href: "/billing/zoho/invoices", label: "Invoices" },
   { href: "/billing/zoho/payments", label: "Payments" },
+  { href: "/billing/zoho/credit-notes", label: "Credit notes" },
+  { href: "/billing/zoho/recurring", label: "Recurring" },
+  { href: "/billing/zoho/expenses", label: "Expenses" },
   { href: "/billing/zoho/calculator", label: "Calculator" },
   { href: "/billing/zoho/renewals", label: "Plan renewals" },
   { href: "/billing/zoho/customers", label: "Customers" },
@@ -29,7 +32,16 @@ const TABS = [
 ];
 
 /** Tabs that read Zoho data: they need a connection (the calculator and setup don't). */
-const NEEDS_CONNECTION = new Set(["/billing/zoho", "/billing/zoho/invoices", "/billing/zoho/payments", "/billing/zoho/renewals", "/billing/zoho/customers"]);
+const NEEDS_CONNECTION = new Set([
+  "/billing/zoho",
+  "/billing/zoho/invoices",
+  "/billing/zoho/payments",
+  "/billing/zoho/credit-notes",
+  "/billing/zoho/recurring",
+  "/billing/zoho/expenses",
+  "/billing/zoho/renewals",
+  "/billing/zoho/customers",
+]);
 
 /**
  * The frame of every Billing → Zoho Books tab: title, billing tabs, Zoho tabs, Zoho's sign-in
@@ -56,7 +68,7 @@ export function ZohoShell({ children }: { children: (status: ZohoStatus, canMana
     <>
       <PageHeader
         title="Billing"
-        description="Zoho Books: what was invoiced and collected, what is still due, and the actions on each invoice."
+        description="Zoho Books: what was invoiced, collected, credited and spent, what is still due, and the actions on each."
       />
       <BillingNav />
       <nav aria-label="Zoho Books sections" className="mb-6 flex gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1">
@@ -84,7 +96,7 @@ export function ZohoShell({ children }: { children: (status: ZohoStatus, canMana
       ) : NEEDS_CONNECTION.has(pathname) && !status.data.connected ? (
         <div className="flex flex-col gap-4">
           <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-            Connect Zoho Books first. This tab reads its invoices and payments.
+            Connect Zoho Books first. This tab reads from it.
           </p>
           <ZohoSetupPanel status={status.data} canManage={canManage} />
         </div>

@@ -104,6 +104,8 @@ export interface InvoiceQuery {
   order: "asc" | "desc";
   page: number;
   pageSize: number;
+  /** only this Zoho customer's invoices */
+  customerId?: string;
 }
 
 export interface PaymentQuery {

@@ -23,9 +23,9 @@ export function indiaToday(): string {
 
 const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 
-type Preset = "this_month" | "last_month" | "this_quarter" | "this_fy" | "last_fy" | "last_12" | "custom";
+export type Preset = "this_month" | "last_month" | "this_quarter" | "this_fy" | "last_fy" | "last_12" | "custom";
 
-const PRESETS: { value: Preset; label: string }[] = [
+export const PRESETS: { value: Preset; label: string }[] = [
   { value: "this_month", label: "This month" },
   { value: "last_month", label: "Last month" },
   { value: "this_quarter", label: "This quarter" },
@@ -268,7 +268,7 @@ function Figures({ data }: { data: NonNullable<Awaited<ReturnType<typeof zohoBoo
 }
 
 /** A headline number: the hero of the dashboard, no chart needed. */
-function Tile({
+export function Tile({
   label,
   value,
   note,
@@ -307,7 +307,7 @@ function Tile({
   );
 }
 
-function SmallTile({ label, value }: { label: string; value: string }) {
+export function SmallTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border bg-card px-4 py-3">
       <div className="text-xs text-muted-foreground">{label}</div>
