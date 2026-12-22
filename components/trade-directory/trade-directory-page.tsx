@@ -47,6 +47,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Dropdown } from "@/components/ui/dropdown";
 import { SearchBox } from "@/components/ui/search-box";
 import { ClientSearchBox } from "@/components/clients/client-search-box";
 import { ClientStateTag } from "@/components/clients/client-state-boxes";
@@ -376,13 +377,13 @@ function ContactsPanel() {
           placeholder="Search agency, person, city, phone or email"
           className="col-span-2 min-w-0 sm:min-w-56 sm:flex-1"
         />
-        <NativeSelect
+        <FilterSelect
           label="State"
           value={filter.state ?? ""}
           onChange={(v) => setFilter((f) => ({ ...f, state: v || undefined, city: undefined }))}
           options={mergeByName((facets.data?.states ?? []).map((s) => [s.state, s.count]))}
         />
-        <NativeSelect
+        <FilterSelect
           label="City"
           value={filter.city ?? ""}
           onChange={(v) => setFilter((f) => ({ ...f, city: v || undefined }))}
@@ -392,7 +393,7 @@ function ContactsPanel() {
               .map((c) => [c.city, c.count]),
           )}
         />
-        <NativeSelect
+        <FilterSelect
           label="Reachable by"
           value={filter.reach ?? ""}
           onChange={(v) => setFilter((f) => ({ ...f, reach: (v || undefined) as PartnerFilter["reach"] }))}
@@ -402,7 +403,7 @@ function ContactsPanel() {
             ["phone", `Phone (${facets.data?.reach.phone ?? 0})`],
           ]}
         />
-        <NativeSelect
+        <FilterSelect
           label="Status"
           value={filter.status ?? ""}
           onChange={(v) => setFilter((f) => ({ ...f, status: (v || undefined) as PartnerStatus | undefined }))}
@@ -412,7 +413,7 @@ function ContactsPanel() {
             ["hidden", "Hidden"],
           ]}
         />
-        <NativeSelect
+        <FilterSelect
           label="Added by"
           value={filter.createdBy ?? ""}
           onChange={(v) => setFilter((f) => ({ ...f, createdBy: (v || undefined) as PartnerFilter["createdBy"] }))}
@@ -421,7 +422,7 @@ function ContactsPanel() {
             ["client", "A client"],
           ]}
         />
-        <NativeSelect
+        <FilterSelect
           label="Client changes"
           value={filter.clientAction ?? ""}
           onChange={(v) => setFilter((f) => ({ ...f, clientAction: (v || undefined) as PartnerFilter["clientAction"] }))}
@@ -832,7 +833,7 @@ function mergeByName(items: [string, number][]): [string, string][] {
     .map(({ name, count }) => [name, `${name} (${count.toLocaleString("en-IN")})`]);
 }
 
-function NativeSelect({
+function FilterSelect({
   label,
   value,
   onChange,
@@ -844,19 +845,13 @@ function NativeSelect({
   options: [string, string][];
 }) {
   return (
-    <select
+    <Dropdown
       aria-label={label}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm sm:w-auto sm:max-w-48"
-    >
-      <option value="">{label}: all</option>
-      {options.map(([v, l]) => (
-        <option key={v} value={v}>
-          {l}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      options={[{ value: "", label: `${label}: all` }, ...options.map(([v, l]) => ({ value: v, label: l }))]}
+      className="h-9 w-full sm:w-auto sm:max-w-48"
+    />
   );
 }
 

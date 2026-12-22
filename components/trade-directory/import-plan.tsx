@@ -3,11 +3,14 @@
 import { ChevronDown, Loader2, Sparkles } from "lucide-react";
 import { useState } from "react";
 
+import { Dropdown } from "@/components/ui/dropdown";
 import { COLUMN_FIELDS, type Category, type ColumnField, type ImportAnalysis } from "@/lib/api/trade-directory-api";
 
 /** "auto" = each row decides (its category column, the file name, the name); "__new__" = the AI's new kind */
 export const AUTO = "auto";
 export const NEW = "__new__";
+
+const FIELD_OPTIONS = COLUMN_FIELDS.map(([value, label]) => ({ value, label }));
 
 const fieldLabel = (f: string) => COLUMN_FIELDS.find(([k]) => k === f)?.[1] ?? f;
 
@@ -52,23 +55,18 @@ export function ImportPlan({
           {analysis.source === "ai" ? <Sparkles className="size-3.5 text-violet-600" aria-hidden /> : null}
           {analysis.source === "ai" ? "AI:" : "Detected:"}
         </span>
-        <label className="sr-only" htmlFor={`cat-${headers.join("|")}`}>
-          Category
-        </label>
-        <select
-          id={`cat-${headers.join("|")}`}
+        <Dropdown
+          aria-label="Category"
+          size="sm"
           value={choice}
-          onChange={(e) => onChoice(e.target.value)}
-          className="h-7 rounded-md border bg-background px-2 text-xs"
-        >
-          {analysis.newCategory && <option value={NEW}>New category: {analysis.newCategory.label}</option>}
-          {categories.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.label}
-            </option>
-          ))}
-          <option value={AUTO}>Each row decides (category column, name)</option>
-        </select>
+          onChange={onChoice}
+          options={[
+            ...(analysis.newCategory ? [{ value: NEW, label: `New category: ${analysis.newCategory.label}` }] : []),
+            ...categories.map((c) => ({ value: c.key, label: c.label })),
+            { value: AUTO, label: "Each row decides (category column, name)" },
+          ]}
+          className="max-w-full text-xs"
+        />
         {analysis.note && <span className="min-w-0 flex-1 text-muted-foreground">{analysis.note}</span>}
       </div>
 
@@ -96,21 +94,18 @@ export function ImportPlan({
                   <span className="min-w-0 flex-1 truncate" title={h}>
                     {h}
                   </span>
-                  <select
+                  <Dropdown
+                    aria-label={`What column ${h} holds`}
+                    size="sm"
                     value={columns[i] ?? "ignore"}
-                    onChange={(e) => {
+                    onChange={(v) => {
                       const next = [...columns];
-                      next[i] = e.target.value as ColumnField;
+                      next[i] = v as ColumnField;
                       onColumns(next);
                     }}
-                    className="h-7 w-40 rounded-md border bg-background px-1.5 text-xs"
-                  >
-                    {COLUMN_FIELDS.map(([k, l]) => (
-                      <option key={k} value={k}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
+                    options={FIELD_OPTIONS}
+                    className="w-40 text-xs"
+                  />
                 </label>
               ) : null,
             )}

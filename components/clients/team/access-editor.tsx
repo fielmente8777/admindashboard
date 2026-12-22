@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { Building2, Check, CopyPlus } from "lucide-react";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dropdown } from "@/components/ui/dropdown";
 import type { AccessArea, ClientProperty, LocationInput } from "@/lib/api/client-team-api";
 
 /**
@@ -51,22 +52,19 @@ export function AccessEditor({
 
   const copyPicker =
     sources.length > 0 ? (
-      <label className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/40 px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/40 px-3 py-2 text-sm">
         <CopyPlus className="size-4 text-brand-orange" aria-hidden />
         <span className="font-medium">Copy access from</span>
-        <select
+        {/* always shows the placeholder: picking a member copies their access once */}
+        <Dropdown
+          aria-label="Copy access from"
           value=""
-          onChange={(e) => inherit(e.target.value)}
-          className="h-8 min-w-48 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring"
-        >
-          <option value="">An existing team member...</option>
-          {sources.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      </label>
+          onChange={(id) => inherit(id)}
+          placeholder="An existing team member..."
+          options={sources.map((s) => ({ value: s.id, label: s.label }))}
+          className="min-w-48 flex-1 bg-background"
+        />
+      </div>
     ) : null;
 
   const toggleProperty = (hid: string, on: boolean) =>
