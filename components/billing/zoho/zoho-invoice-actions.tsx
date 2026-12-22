@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Ban, BellRing, Copy, ExternalLink, FileCheck2, HandCoins, LoaderCircle, MoreHorizontal, Send } from "lucide-react";
+import { Ban, BellRing, Copy, ExternalLink, FileCheck2, HandCoins, LoaderCircle, MoreHorizontal, ReceiptText, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -28,9 +28,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { exactRupees } from "@/lib/api/billing-api";
 import { MODE_LABELS, PAYMENT_MODES, zohoBooksApi, type BooksInvoice, type PaymentMode } from "@/lib/api/zoho-books-api";
 
+import { NewCreditNoteDialog } from "./zoho-credit-notes";
 import { indiaToday } from "./zoho-overview";
 
-type Asking = "remind" | "mark_sent" | "void" | "write_off" | "payment" | null;
+type Asking = "remind" | "mark_sent" | "void" | "write_off" | "payment" | "credit" | null;
 
 const isOpen = (i: BooksInvoice) => i.balancePaise > 0 && !["draft", "void"].includes(i.status);
 
@@ -83,6 +84,10 @@ export function InvoiceActions({ invoice, canManage }: { invoice: BooksInvoice; 
                     <HandCoins aria-hidden />
                     Record a payment
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setAsking("credit")}>
+                    <ReceiptText aria-hidden />
+                    Make a credit note
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => setAsking("write_off")}>
                     <FileCheck2 aria-hidden />
@@ -108,6 +113,17 @@ export function InvoiceActions({ invoice, canManage }: { invoice: BooksInvoice; 
       {asking === "void" && <ReasonDialog invoice={invoice} kind="void" onClose={() => setAsking(null)} />}
       {asking === "write_off" && <ReasonDialog invoice={invoice} kind="write_off" onClose={() => setAsking(null)} />}
       {asking === "payment" && <PaymentDialog invoice={invoice} onClose={() => setAsking(null)} />}
+      {asking === "credit" && (
+        <NewCreditNoteDialog
+          onClose={() => setAsking(null)}
+          start={{
+            customer: { contactId: invoice.customerId, name: invoice.customerName },
+            invoiceId: invoice.invoiceId,
+            invoiceNumber: invoice.number,
+            amountPaise: invoice.balancePaise,
+          }}
+        />
+      )}
     </>
   );
 }

@@ -50,7 +50,7 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function ClientLine({ client }: { client: BooksClient }) {
+export function ClientLine({ client }: { client: BooksClient }) {
   return client ? (
     <Link href={`/clients/${client.ndid}`} className="block text-xs text-brand-navy hover:underline">
       {client.hotelName ?? client.ndid}
@@ -60,7 +60,7 @@ function ClientLine({ client }: { client: BooksClient }) {
   );
 }
 
-function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
+export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <div className="flex items-center justify-between gap-2 pt-3 text-xs text-muted-foreground">
@@ -82,7 +82,7 @@ function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: numb
   );
 }
 
-function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+export function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
   return (
     <div className="flex items-center gap-1.5 text-sm">
       <DatePicker value={from} onChange={(v) => onChange(v, to)} placeholder="From" aria-label="Dated from" className="w-36" />

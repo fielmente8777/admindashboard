@@ -388,6 +388,22 @@ export function describeAction(entry: AuditEntry): string {
       return `Recorded ${zohoMoney(entry.details?.amountPaise)} received for Zoho invoice ${String(entry.details?.invoice ?? "")}${entry.details?.reference ? ` (ref ${String(entry.details.reference)})` : ""}`;
     case "zoho.books_refreshed":
       return entry.details?.kind === "full" ? "Read all of Zoho Books again" : "Refreshed Zoho Books";
+    case "zoho.credit_note_created":
+      return `Made Zoho credit note ${String(entry.details?.creditNote ?? "")} for ${zohoMoney(entry.details?.totalPaise)}`;
+    case "zoho.credit_note_applied":
+      return `Used ${zohoMoney(entry.details?.amountPaise)} of credit note ${String(entry.details?.creditNote ?? "")} on invoice ${String(entry.details?.invoice ?? "")}`;
+    case "zoho.credit_note_refunded":
+      return `Refunded ${zohoMoney(entry.details?.amountPaise)} from credit note ${String(entry.details?.creditNote ?? "")}${entry.details?.reference ? ` (ref ${String(entry.details.reference)})` : ""}`;
+    case "zoho.credit_note_voided":
+      return `Voided credit note ${String(entry.details?.creditNote ?? "")} (${zohoMoney(entry.details?.totalPaise)}): ${String(entry.details?.reason ?? "")}`;
+    case "zoho.recurring_stopped":
+      return `Stopped recurring invoice "${String(entry.details?.recurring ?? "")}": ${String(entry.details?.reason ?? "")}`;
+    case "zoho.recurring_resumed":
+      return `Resumed recurring invoice "${String(entry.details?.recurring ?? "")}"`;
+    case "zoho.expense_added":
+      return `Added a ${zohoMoney(entry.details?.amountPaise)} expense (${String(entry.details?.category ?? "")}) in Zoho`;
+    case "zoho.expense_deleted":
+      return `Deleted a ${zohoMoney(entry.details?.amountPaise)} expense (${String(entry.details?.category ?? "")}) in Zoho: ${String(entry.details?.reason ?? "")}`;
     case "email_checks.settings_changed": {
       const switched = entry.changes?.enabled?.to;
       return switched === true

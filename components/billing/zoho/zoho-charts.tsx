@@ -41,22 +41,41 @@ function Legend({ items }: { items: { label: string; color: string }[] }) {
   );
 }
 
+export interface ChartSeries {
+  /** the month row's field, in paise */
+  key: string;
+  label: string;
+}
+
+const INVOICED_COLLECTED: [ChartSeries, ChartSeries] = [
+  { key: "invoicedPaise", label: "Invoiced" },
+  { key: "collectedPaise", label: "Collected" },
+];
+
 /**
- * Invoiced vs collected, per month, 12 months. Two series side by side from one baseline
- * (one axis, one unit), 2px apart, 4px rounded tops; hover or focus a month for both values.
+ * Two money series per month (invoiced vs collected, or received vs spent), 12 months. Side by
+ * side from one baseline (one axis, one unit), 2px apart, 4px rounded tops; hover or focus a
+ * month for both values. The first series is blue, the second orange.
  */
-export function MonthlyChart({ months }: { months: { month: string; invoicedPaise: number; collectedPaise: number }[] }) {
+export function MonthlyChart<T extends { month: string }>({
+  months,
+  series = INVOICED_COLLECTED,
+}: {
+  months: T[];
+  series?: [ChartSeries, ChartSeries];
+}) {
   const [table, setTable] = useState(false);
   const [active, setActive] = useState<number | null>(null);
-  const top = niceCeil(Math.max(0, ...months.flatMap((m) => [m.invoicedPaise, m.collectedPaise])));
+  const value = (m: T, k: 0 | 1) => Number((m as Record<string, unknown>)[series[k].key] ?? 0);
+  const top = niceCeil(Math.max(0, ...months.flatMap((m) => [value(m, 0), value(m, 1)])));
 
   return (
     <div className={SERIES_VARS}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <Legend
           items={[
-            { label: "Invoiced", color: "var(--zs-1)" },
-            { label: "Collected", color: "var(--zs-2)" },
+            { label: series[0].label, color: "var(--zs-1)" },
+            { label: series[1].label, color: "var(--zs-2)" },
           ]}
         />
         <Button variant="ghost" size="xs" onClick={() => setTable((v) => !v)} aria-pressed={table}>
@@ -68,16 +87,16 @@ export function MonthlyChart({ months }: { months: { month: string; invoicedPais
           <thead>
             <tr className="text-left text-xs text-muted-foreground">
               <th className="py-1 font-medium">Month</th>
-              <th className="py-1 text-right font-medium">Invoiced</th>
-              <th className="py-1 text-right font-medium">Collected</th>
+              <th className="py-1 text-right font-medium">{series[0].label}</th>
+              <th className="py-1 text-right font-medium">{series[1].label}</th>
             </tr>
           </thead>
           <tbody>
             {months.map((m) => (
               <tr key={m.month} className="border-t">
                 <td className="py-1.5">{monthLabel(m.month, "long")}</td>
-                <td className="py-1.5 text-right tabular-nums">{rupeesFromPaise(m.invoicedPaise)}</td>
-                <td className="py-1.5 text-right tabular-nums">{rupeesFromPaise(m.collectedPaise)}</td>
+                <td className="py-1.5 text-right tabular-nums">{rupeesFromPaise(value(m, 0))}</td>
+                <td className="py-1.5 text-right tabular-nums">{rupeesFromPaise(value(m, 1))}</td>
               </tr>
             ))}
           </tbody>
@@ -94,7 +113,7 @@ export function MonthlyChart({ months }: { months: { month: string; invoicedPais
               <div className="absolute inset-x-0 top-0 border-t border-dashed border-border/60" />
               <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-border/60" />
             </div>
-            <ul className="relative flex h-56 items-stretch" aria-label="Invoiced and collected per month">
+            <ul className="relative flex h-56 items-stretch" aria-label={`${series[0].label} and ${series[1].label.toLowerCase()} per month`}>
               {months.map((m, i) => (
                 <li key={m.month} className="flex min-w-0 flex-1 flex-col items-center">
                   <button
@@ -104,11 +123,11 @@ export function MonthlyChart({ months }: { months: { month: string; invoicedPais
                     onMouseLeave={() => setActive(null)}
                     onFocus={() => setActive(i)}
                     onBlur={() => setActive(null)}
-                    aria-label={`${monthLabel(m.month, "long")}: invoiced ${rupeesFromPaise(m.invoicedPaise)}, collected ${rupeesFromPaise(m.collectedPaise)}`}
+                    aria-label={`${monthLabel(m.month, "long")}: ${series[0].label.toLowerCase()} ${rupeesFromPaise(value(m, 0))}, ${series[1].label.toLowerCase()} ${rupeesFromPaise(value(m, 1))}`}
                   >
                     {[
-                      { paise: m.invoicedPaise, color: "var(--zs-1)" },
-                      { paise: m.collectedPaise, color: "var(--zs-2)" },
+                      { paise: value(m, 0), color: "var(--zs-1)" },
+                      { paise: value(m, 1), color: "var(--zs-2)" },
                     ].map((bar, k) => (
                       <span
                         key={k}
@@ -126,11 +145,11 @@ export function MonthlyChart({ months }: { months: { month: string; invoicedPais
                         <span className="mb-0.5 block font-medium">{monthLabel(m.month, "long")}</span>
                         <span className="flex items-center gap-1.5 tabular-nums">
                           <span aria-hidden className="size-2 rounded-[2px]" style={{ background: "var(--zs-1)" }} />
-                          Invoiced {rupeesFromPaise(m.invoicedPaise)}
+                          {series[0].label} {rupeesFromPaise(value(m, 0))}
                         </span>
                         <span className="flex items-center gap-1.5 tabular-nums">
                           <span aria-hidden className="size-2 rounded-[2px]" style={{ background: "var(--zs-2)" }} />
-                          Collected {rupeesFromPaise(m.collectedPaise)}
+                          {series[1].label} {rupeesFromPaise(value(m, 1))}
                         </span>
                       </span>
                     )}
