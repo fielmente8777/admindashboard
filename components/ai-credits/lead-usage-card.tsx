@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { LoadFailed, TableLoading } from "@/components/layout/page-states";
 import { Button } from "@/components/ui/button";
+import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SearchBox } from "@/components/ui/search-box";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -13,7 +14,16 @@ import { formatDateTime } from "@/lib/format";
 
 const PAGE_SIZE = 25;
 const APP_LABEL: Record<ChatApp, string> = { whatsapp: "WhatsApp", instagram: "Instagram", website_chatbot: "Website chatbot" };
-const SELECT = "h-8 rounded-lg border bg-background px-2 text-sm";
+const APP_OPTIONS: DropdownOption[] = [
+  { value: "", label: "All apps" },
+  ...Object.entries(APP_LABEL).map(([value, label]) => ({ value, label })),
+];
+const PERIOD_OPTIONS: DropdownOption[] = [7, 30, 90].map((d) => ({ value: String(d), label: `Last ${d} days` }));
+const ORDER_OPTIONS: DropdownOption[] = [
+  { value: "credits", label: "Most credits" },
+  { value: "replies", label: "Most replies" },
+  { value: "recent", label: "Latest" },
+];
 
 /** Exactly what the AI's replies to each lead cost this client. */
 export function LeadUsageCard({ ndid }: { ndid: string }) {
@@ -50,36 +60,27 @@ export function LeadUsageCard({ ndid }: { ndid: string }) {
             label="Search leads by chat name or phone"
             className="max-w-xs"
           />
-          <select
+          <Dropdown
             aria-label="App"
-            className={SELECT}
+            className="w-44"
             value={filters.app ?? ""}
-            onChange={(e) => change({ app: (e.target.value || undefined) as ChatApp | undefined })}
-          >
-            <option value="">All apps</option>
-            {Object.entries(APP_LABEL).map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Period" className={SELECT} value={filters.days} onChange={(e) => change({ days: Number(e.target.value) })}>
-            {[7, 30, 90].map((d) => (
-              <option key={d} value={d}>
-                Last {d} days
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={(v) => change({ app: (v || undefined) as ChatApp | undefined })}
+            options={APP_OPTIONS}
+          />
+          <Dropdown
+            aria-label="Period"
+            className="w-36"
+            value={String(filters.days)}
+            onChange={(v) => change({ days: Number(v) })}
+            options={PERIOD_OPTIONS}
+          />
+          <Dropdown
             aria-label="Order"
-            className={SELECT}
-            value={filters.sort}
-            onChange={(e) => change({ sort: e.target.value as ChatUsageQuery["sort"] })}
-          >
-            <option value="credits">Most credits</option>
-            <option value="replies">Most replies</option>
-            <option value="recent">Latest</option>
-          </select>
+            className="w-36"
+            value={filters.sort ?? "credits"}
+            onChange={(v) => change({ sort: v as ChatUsageQuery["sort"] })}
+            options={ORDER_OPTIONS}
+          />
         </div>
         {usage.isError ? (
           <LoadFailed error={usage.error} onRetry={() => void usage.refetch()} />
