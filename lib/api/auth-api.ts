@@ -1,6 +1,12 @@
 import { ApiClient } from "./api-client";
 
-export type AdminRole = "super_admin" | "admin";
+export type AdminRole =
+  | "tech"
+  | "super_admin"
+  | "accounts"
+  | "manager"
+  | "account_manager"
+  | "admin";
 
 export interface AdminUser {
   id: string;
@@ -8,7 +14,7 @@ export interface AdminUser {
   name: string | null;
   role: AdminRole;
   permissions: string[];
-  /** Super admins see every property; admins only their assignedProperties. */
+  /** Tech, super admins, accounts and managers see every property; the rest only their assignedProperties. */
   allProperties: boolean;
   assignedProperties: { ndid: string; hid: string }[];
 }

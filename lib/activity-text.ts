@@ -1,3 +1,4 @@
+import { ROLE_INFO } from "@/lib/admin-roles";
 import type { AuditEntry } from "@/lib/api/audit-api";
 import {
   ADVANCED_PERMISSIONS,
@@ -41,8 +42,9 @@ function fieldLabel(field: string): string {
 }
 
 const VALUE_LABELS: Record<string, string> = {
-  super_admin: "Super admin",
-  admin: "Admin",
+  ...Object.fromEntries(
+    Object.entries(ROLE_INFO).map(([id, { label }]) => [id, label]),
+  ),
   active: "Active",
   disabled: "Disabled",
   on: "On",
@@ -356,6 +358,36 @@ export function describeAction(entry: AuditEntry): string {
       return `Edited the app asset ${assetName(entry)}`;
     case "app_asset.deleted":
       return `Deleted the app asset ${assetName(entry)}`;
+    case "billing.payment_provider_changed":
+      return `Hotels now pay by ${entry.details?.to === "zoho" ? "Zoho Books invoice" : "Razorpay"}`;
+    case "zoho.connect_started":
+      return "Started connecting Zoho Books";
+    case "zoho.disconnected":
+      return "Disconnected Zoho Books";
+    case "zoho.tax_changed":
+      return `Zoho invoice GST: ${formatValue(entry.details?.from)} → ${formatValue(entry.details?.to)}`;
+    case "zoho.customer_linked":
+      return `Linked Zoho customer ${String(entry.details?.zohoCustomer ?? "")} to ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}${entry.details?.created ? " (made in Zoho)" : ""}`;
+    case "zoho.customer_unlinked":
+      return `Unlinked Zoho customer ${String(entry.details?.zohoCustomer ?? "")} from ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}`;
+    case "zoho.invoice_created":
+      return `Made Zoho invoice ${String(entry.details?.invoice ?? "")} for ${zohoMoney(entry.details?.totalPaise)}`;
+    case "zoho.invoice_applied":
+      return `Applied Zoho invoice ${String(entry.details?.invoice ?? "")} to a plan (${String(entry.details?.months ?? "?")} months)`;
+    case "zoho.invoice_ignored":
+      return `Set Zoho invoice ${String(entry.details?.invoice ?? "")} aside: not a plan`;
+    case "zoho.invoice_reminded":
+      return `Sent Zoho's payment reminder for ${String(entry.details?.invoice ?? "")} to ${formatValue(entry.details?.to)}`;
+    case "zoho.invoice_marked_sent":
+      return `Marked Zoho invoice ${String(entry.details?.invoice ?? "")} as sent`;
+    case "zoho.invoice_voided":
+      return `Voided Zoho invoice ${String(entry.details?.invoice ?? "")} (${zohoMoney(entry.details?.totalPaise)}): ${String(entry.details?.reason ?? "")}`;
+    case "zoho.invoice_written_off":
+      return `Wrote off ${zohoMoney(entry.details?.amountPaise)} on Zoho invoice ${String(entry.details?.invoice ?? "")}: ${String(entry.details?.reason ?? "")}`;
+    case "zoho.payment_recorded":
+      return `Recorded ${zohoMoney(entry.details?.amountPaise)} received for Zoho invoice ${String(entry.details?.invoice ?? "")}${entry.details?.reference ? ` (ref ${String(entry.details.reference)})` : ""}`;
+    case "zoho.books_refreshed":
+      return entry.details?.kind === "full" ? "Read all of Zoho Books again" : "Refreshed Zoho Books";
     case "email_checks.settings_changed": {
       const switched = entry.changes?.enabled?.to;
       return switched === true
@@ -365,6 +397,12 @@ export function describeAction(entry: AuditEntry): string {
           : "Changed the mailbox check daily limits";
     }
   }
+}
+
+function zohoMoney(paise: unknown): string {
+  return typeof paise === "number"
+    ? new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(paise / 100)
+    : "an amount";
 }
 
 function assetName(entry: AuditEntry): string {

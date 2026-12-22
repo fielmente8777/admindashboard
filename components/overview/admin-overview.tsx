@@ -11,6 +11,7 @@ import { describeAction } from "@/lib/activity-text";
 import { auditApi } from "@/lib/api/audit-api";
 import { formatDateTime } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
+import { roleLabel } from "@/lib/admin-roles";
 
 const PERMISSION_LABELS: Record<string, string> = {
   "clients.view": "View clients",
@@ -93,7 +94,7 @@ export function AdminOverview() {
           Welcome{firstName ? `, ${firstName}` : ""}
         </h1>
         <p className="mt-1 text-sm text-white/80">
-          {user.email} · {user.role === "super_admin" ? "Super admin" : "Admin"}
+          {user.email} · {roleLabel(user.role)}
         </p>
       </section>
 

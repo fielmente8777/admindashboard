@@ -4,11 +4,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import {
+  Briefcase,
   Check,
   CircleAlert,
+  Cpu,
+  Landmark,
   LoaderCircle,
   ShieldCheck,
   UserCog,
+  Users,
+  type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -27,6 +32,8 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ADMIN_ROLES, ROLE_INFO } from "@/lib/admin-roles";
+import type { AdminRole } from "@/lib/api/auth-api";
 import {
   ADVANCED_PERMISSIONS,
   teamApi,
@@ -37,20 +44,22 @@ import { useAuthStore } from "@/stores/auth-store";
 
 import { PropertyPicker } from "./property-picker";
 
-const ROLES = [
-  {
-    value: "admin",
-    label: "Admin",
-    hint: "Only the permissions and properties you pick below",
-    icon: UserCog,
-  },
-  {
-    value: "super_admin",
-    label: "Super admin",
-    hint: "Everything, every property, and manages the team",
-    icon: ShieldCheck,
-  },
-] as const;
+const ROLE_ICONS: Record<AdminRole, LucideIcon> = {
+  tech: Cpu,
+  super_admin: ShieldCheck,
+  accounts: Landmark,
+  manager: Briefcase,
+  account_manager: Users,
+  admin: UserCog,
+};
+
+const ALL_ROLES = ADMIN_ROLES.map((value) => ({
+  value,
+  label: ROLE_INFO[value].label,
+  // The tech card shows only its name: what the tech team can do isn't spelled out.
+  hint: value === "tech" ? null : ROLE_INFO[value].description,
+  icon: ROLE_ICONS[value],
+}));
 
 /** Permissions shown together, so the list reads in sections. */
 const PERMISSION_GROUPS: { title: string; ids: AdvancedPermission[] }[] = [
@@ -102,7 +111,7 @@ const memberSchema = z.object({
     .toLowerCase()
     .pipe(z.email("Enter a valid email address")),
   name: z.string().trim().max(120),
-  role: z.enum(["admin", "super_admin"]),
+  role: z.enum(ADMIN_ROLES as [AdminRole, ...AdminRole[]]),
   advancedPermissions: z.array(
     z.enum(ADVANCED_PERMISSIONS.map(({ id }) => id)),
   ),
@@ -153,6 +162,9 @@ export function MemberDialog({
 }) {
   const queryClient = useQueryClient();
   const currentUserId = useAuthStore((state) => state.user?.id);
+  const iAmTech = useAuthStore((state) => state.user?.role) === "tech";
+  // The tech role is only offered to (and seen by) the tech team.
+  const roles = iAmTech ? ALL_ROLES : ALL_ROLES.filter((r) => r.value !== "tech");
   const updateName = useAuthStore((state) => state.updateName);
   const isSelf = member?.id === currentUserId;
 
@@ -168,7 +180,7 @@ export function MemberDialog({
   });
   const { errors } = form.formState;
   const role = useWatch({ control: form.control, name: "role" });
-  const isSuperAdmin = role === "super_admin";
+  const roleInfo = ROLE_INFO[role];
   const watchedName = useWatch({ control: form.control, name: "name" });
 
   const save = useMutation({
@@ -275,8 +287,8 @@ export function MemberDialog({
                 title="Role"
                 description={
                   isSelf
-                    ? "Another super admin has to change your role."
-                    : undefined
+                    ? "Someone else has to change your role."
+                    : "Picking a role ticks its usual permissions. You can still change them."
                 }
               />
               <Controller
@@ -288,7 +300,7 @@ export function MemberDialog({
                     aria-label="Role"
                     className="grid gap-3 sm:grid-cols-2"
                   >
-                    {ROLES.map(({ value, label, hint, icon: Icon }) => {
+                    {roles.map(({ value, label, hint, icon: Icon }) => {
                       const selected = field.value === value;
                       return (
                         <button
@@ -297,7 +309,15 @@ export function MemberDialog({
                           role="radio"
                           aria-checked={selected}
                           disabled={isSelf}
-                          onClick={() => field.onChange(value)}
+                          onClick={() => {
+                            if (value === field.value) return;
+                            field.onChange(value);
+                            form.setValue(
+                              "advancedPermissions",
+                              [...ROLE_INFO[value].preset],
+                              { shouldDirty: true },
+                            );
+                          }}
                           className={cn(
                             "relative flex items-start gap-3 rounded-xl border p-4 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
                             selected
@@ -319,9 +339,11 @@ export function MemberDialog({
                             <span className="block text-sm font-medium">
                               {label}
                             </span>
-                            <span className="mt-0.5 block text-xs text-muted-foreground">
-                              {hint}
-                            </span>
+                            {hint && (
+                              <span className="mt-0.5 block text-xs text-muted-foreground">
+                                {hint}
+                              </span>
+                            )}
                           </span>
                           {selected && (
                             <Check
@@ -337,12 +359,14 @@ export function MemberDialog({
               />
             </section>
 
-            {isSuperAdmin ? (
-              <p className="flex items-start gap-2.5 rounded-xl border border-dashed bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-                Super admins have every permission, see every property and can
-                manage the team, so there&apos;s nothing else to choose.
-              </p>
+            {roleInfo.allPermissions ? (
+              role === "tech" ? null : (
+                <p className="flex items-start gap-2.5 rounded-xl border border-dashed bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  {roleInfo.label} has every permission, sees every client and
+                  can manage the team, so there&apos;s nothing else to choose.
+                </p>
+              )
             ) : (
               <>
                 <Controller
@@ -427,22 +451,30 @@ export function MemberDialog({
                   }}
                 />
 
-                <section className="space-y-3">
-                  <SectionHeading
-                    title="Assigned properties"
-                    description="They only see these hotels and properties. Several admins can share one."
-                  />
-                  <Controller
-                    control={form.control}
-                    name="assignedProperties"
-                    render={({ field }) => (
-                      <PropertyPicker
-                        value={field.value}
-                        onChange={field.onChange}
-                      />
-                    )}
-                  />
-                </section>
+                {roleInfo.allClients ? (
+                  <p className="flex items-start gap-2.5 rounded-xl border border-dashed bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+                    <Users className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    {roleInfo.label} sees every client, so no properties are
+                    picked.
+                  </p>
+                ) : (
+                  <section className="space-y-3">
+                    <SectionHeading
+                      title="Assigned properties"
+                      description="They only see these hotels and properties. Several people can share one."
+                    />
+                    <Controller
+                      control={form.control}
+                      name="assignedProperties"
+                      render={({ field }) => (
+                        <PropertyPicker
+                          value={field.value}
+                          onChange={field.onChange}
+                        />
+                      )}
+                    />
+                  </section>
+                )}
               </>
             )}
 

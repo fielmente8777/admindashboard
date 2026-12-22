@@ -50,6 +50,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ROLE_INFO, isTopRole, roleLabel } from "@/lib/admin-roles";
 import { teamApi, type TeamMember } from "@/lib/api/team-api";
 import { formatDateTime } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth-store";
@@ -65,11 +66,15 @@ function accessSummary({
   advancedPermissions,
   assignedProperties,
 }: TeamMember): string {
-  if (role === "super_admin") return "Everything";
-  const properties = `${assignedProperties.length} ${assignedProperties.length === 1 ? "property" : "properties"}`;
+  const info = ROLE_INFO[role];
+  if (role === "tech") return "";
+  if (info?.allPermissions) return "Everything";
   const extras = advancedPermissions.length;
+  const extraText = `${extras} extra permission${extras === 1 ? "" : "s"}`;
+  if (info?.allClients) return `Every client, ${extraText}`;
+  const properties = `${assignedProperties.length} ${assignedProperties.length === 1 ? "property" : "properties"}`;
   return extras > 0
-    ? `${properties}, ${extras} extra permission${extras === 1 ? "" : "s"}`
+    ? `${properties}, ${extraText}`
     : properties;
 }
 
@@ -220,8 +225,8 @@ function MemberRow({
         )}
       </TableCell>
       <TableCell>
-        <Badge variant={member.role === "super_admin" ? "default" : "outline"}>
-          {member.role === "super_admin" ? "Super admin" : "Admin"}
+        <Badge variant={isTopRole(member.role) ? "default" : "outline"}>
+          {roleLabel(member.role)}
         </Badge>
       </TableCell>
       <TableCell className="text-sm">{accessSummary(member)}</TableCell>
@@ -290,7 +295,7 @@ export function TeamPage() {
   if (!canManage) return <NoAccess />;
 
   const activeSuperAdmins =
-    team.data?.filter((m) => m.role === "super_admin" && m.status === "active")
+    team.data?.filter((m) => isTopRole(m.role) && m.status === "active")
       .length ?? 0;
 
   return (
@@ -315,8 +320,8 @@ export function TeamPage() {
             className="mt-0.5 size-4 shrink-0 text-brand-orange"
             aria-hidden
           />
-          You are the only super admin. Add a second one so the team isn&apos;t
-          locked out if you lose access.
+          Only one person can manage the team. Add a second super admin so the
+          team isn&apos;t locked out if they lose access.
         </p>
       )}
 
@@ -350,7 +355,10 @@ export function TeamPage() {
               icon: UserCheck,
               title: "Let them sign in again",
               explain: "They can sign in again with the access they had.",
-              skip: (m) => (m.status === "active" ? "already active" : null),
+              skip: (m) =>
+                m.status === "active"
+                  ? "already active"
+                  : null,
               run: (m) => teamApi.update(m.id, { status: "active" }),
               refresh: [["team"]],
             },
@@ -363,7 +371,11 @@ export function TeamPage() {
               explain:
                 "They are signed out everywhere and can't sign in until enabled again. At least two super admins must stay active.",
               skip: (m) =>
-                m.id === myId ? "that's you" : m.status === "disabled" ? "already disabled" : null,
+                m.id === myId
+                  ? "that's you"
+                  : m.status === "disabled"
+                    ? "already disabled"
+                    : null,
               run: (m) => teamApi.update(m.id, { status: "disabled" }),
               refresh: [["team"]],
             },
