@@ -3,11 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Ban, ExternalLink, FilePlus2, Link2, LoaderCircle, Plug, RefreshCw, Unplug } from "lucide-react";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
-import { LoadFailed, PageHeader, TableLoading } from "@/components/layout/page-states";
+import { LoadFailed, TableLoading } from "@/components/layout/page-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,11 +35,9 @@ import {
 import { formatDateTime } from "@/lib/format";
 
 import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection } from "@/components/bulk/bulk";
-import { BillingNav, useCan } from "./billing-nav";
-import { NoBillingAccess } from "./billing-overview-page";
 import { ClientPicker } from "./client-picker";
 
-const RESULT_TEXT: Record<string, string> = {
+export const RESULT_TEXT: Record<string, string> = {
   connected: "Zoho Books is connected.",
   denied: "Zoho sign-in was cancelled.",
   expired: "That sign-in took too long or was already used. Try Connect again.",
@@ -50,61 +47,28 @@ const RESULT_TEXT: Record<string, string> = {
   invalid: "Zoho sent the browser back without a code.",
 };
 
-type Client = { ndid: string; hotelName: string | null };
+export type Client = { ndid: string; hotelName: string | null };
 
-function useInvalidate() {
+export function useInvalidate() {
   const queryClient = useQueryClient();
   return () => {
     for (const key of [["zoho"], ["billing"], ["subscriptions"], ["activity"]]) void queryClient.invalidateQueries({ queryKey: key });
   };
 }
 
-export function ZohoPage() {
-  const canView = useCan("billing.view");
-  const canManage = useCan("billing.manage");
-  const params = useSearchParams();
-  const status = useQuery({ queryKey: ["zoho", "status"], queryFn: () => zohoApi.status(), enabled: canView });
-
-  useEffect(() => {
-    const result = params.get("zoho");
-    if (!result) return;
-    if (result === "connected") toast.success(RESULT_TEXT.connected);
-    else toast.error(RESULT_TEXT[result] ?? "Connecting Zoho Books didn't work.");
-    window.history.replaceState(null, "", "/billing/zoho");
-  }, [params]);
-
-  if (!canView) return <NoBillingAccess />;
+/** Billing → Zoho Books → Setup: the connection and where hotels pay. */
+export function ZohoSetupPanel({ status, canManage }: { status: ZohoStatus; canManage: boolean }) {
   return (
-    <>
-      <PageHeader
-        title="Billing"
-        description="Zoho Books: invoices and payments in Zoho, plans renewed here automatically. Switch where hotels pay with one click."
-      />
-      <BillingNav />
-      {status.isError ? (
-        <LoadFailed error={status.error} onRetry={() => void status.refetch()} />
-      ) : !status.data ? (
-        <TableLoading />
-      ) : (
-        <div className="flex flex-col gap-6">
-          <div className="grid gap-6 lg:grid-cols-2">
-            <ConnectionCard status={status.data} canManage={canManage} />
-            <ProviderCard status={status.data} canManage={canManage} />
-          </div>
-          {status.data.connected && (
-            <>
-              <InvoicesCard canManage={canManage} />
-              {canManage && <CustomersCard />}
-            </>
-          )}
-        </div>
-      )}
-    </>
+    <div className="grid gap-6 lg:grid-cols-2">
+      <ConnectionCard status={status} canManage={canManage} />
+      <ProviderCard status={status} canManage={canManage} />
+    </div>
   );
 }
 
 function ConnectionCard({ status, canManage }: { status: ZohoStatus; canManage: boolean }) {
   const invalidate = useInvalidate();
+  const [askDisconnect, setAskDisconnect] = useState(false);
   const taxes = useQuery({ queryKey: ["zoho", "taxes"], queryFn: () => zohoApi.taxes(), enabled: status.connected && canManage });
   const connect = useMutation({
     mutationFn: () => zohoApi.connect(),
@@ -216,9 +180,7 @@ function ConnectionCard({ status, canManage }: { status: ZohoStatus; canManage: 
                   variant="outline"
                   size="sm"
                   disabled={disconnect.isPending}
-                  onClick={() => {
-                    if (window.confirm("Disconnect Zoho Books? If hotels pay through Zoho, payments go back to Razorpay.")) disconnect.mutate();
-                  }}
+                  onClick={() => setAskDisconnect(true)}
                 >
                   <Unplug data-icon="inline-start" aria-hidden />
                   Disconnect
@@ -233,6 +195,32 @@ function ConnectionCard({ status, canManage }: { status: ZohoStatus; canManage: 
           </div>
         )}
       </CardContent>
+      {askDisconnect && (
+        <Dialog open onOpenChange={(open) => !open && setAskDisconnect(false)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Disconnect Zoho Books?</DialogTitle>
+              <DialogDescription>
+                If hotels pay through Zoho now, payments go back to Razorpay. Invoices already in Zoho stay there; the
+                dashboard stops reading new ones until you connect again.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setAskDisconnect(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={disconnect.isPending}
+                onClick={() => disconnect.mutate(undefined, { onSettled: () => setAskDisconnect(false) })}
+              >
+                {disconnect.isPending && <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />}
+                Disconnect
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </Card>
   );
 }
@@ -336,7 +324,7 @@ const STATES: { value: ZohoInvoiceState; label: string }[] = [
   { value: "open", label: "Not paid yet" },
 ];
 
-function InvoicesCard({ canManage }: { canManage: boolean }) {
+export function InvoicesCard({ canManage }: { canManage: boolean }) {
   const invalidate = useInvalidate();
   const [state, setState] = useState<ZohoInvoiceState>("review");
   const [applying, setApplying] = useState<ZohoInvoice | null>(null);
@@ -356,7 +344,7 @@ function InvoicesCard({ canManage }: { canManage: boolean }) {
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>Zoho invoices</CardTitle>
+        <CardTitle>Plan renewals from Zoho</CardTitle>
         {canManage && (
           <Button size="sm" onClick={() => setCreating(true)}>
             <FilePlus2 data-icon="inline-start" aria-hidden />
@@ -479,7 +467,7 @@ function InvoicesCard({ canManage }: { canManage: boolean }) {
 }
 
 /** Plan and billing period pickers, from the catalogue. */
-function PlanFields({
+export function PlanFields({
   planId,
   months,
   onPlan,
@@ -530,7 +518,7 @@ function PlanFields({
 }
 
 // Users bought on top of the plan, as on the hotel's plans page.
-function UserFields({ users, onChange }: { users: Users; onChange: (users: Users) => void }) {
+export function UserFields({ users, onChange }: { users: Users; onChange: (users: Users) => void }) {
   const count = (text: string) => Math.min(500, Math.max(0, Math.floor(Number(text) || 0)));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -561,8 +549,8 @@ function UserFields({ users, onChange }: { users: Users; onChange: (users: Users
   );
 }
 
-type Users = { seats: number; frontDeskSeats: number };
-const NO_USERS: Users = { seats: 0, frontDeskSeats: 0 };
+export type Users = { seats: number; frontDeskSeats: number };
+export const NO_USERS: Users = { seats: 0, frontDeskSeats: 0 };
 
 function ApplyDialog({ invoice, onClose }: { invoice: ZohoInvoice; onClose: () => void }) {
   const invalidate = useInvalidate();
@@ -617,12 +605,19 @@ function ApplyDialog({ invoice, onClose }: { invoice: ZohoInvoice; onClose: () =
   );
 }
 
-function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
+export function NewInvoiceDialog({
+  onClose,
+  start,
+}: {
+  onClose: () => void;
+  /** prefilled from the calculator */
+  start?: { client: Client | null; planId: string; months: number; users: Users };
+}) {
   const invalidate = useInvalidate();
-  const [client, setClient] = useState<Client | null>(null);
-  const [planId, setPlanId] = useState("");
-  const [months, setMonths] = useState(12);
-  const [users, setUsers] = useState<Users>(NO_USERS);
+  const [client, setClient] = useState<Client | null>(start?.client ?? null);
+  const [planId, setPlanId] = useState(start?.planId ?? "");
+  const [months, setMonths] = useState(start?.months ?? 12);
+  const [users, setUsers] = useState<Users>(start?.users ?? NO_USERS);
   const [emails, setEmails] = useState("");
   const [made, setMade] = useState<ZohoMadeInvoice | null>(null);
   const create = useMutation({
@@ -699,7 +694,7 @@ function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function CustomersCard() {
+export function CustomersCard() {
   const invalidate = useInvalidate();
   const customers = useQuery({ queryKey: ["zoho", "customers"], queryFn: () => zohoApi.customers() });
   const [filter, setFilter] = useState("");

@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { useAuthStore } from "@/stores/auth-store";
+import { roleLabel } from "@/lib/admin-roles";
 
 interface NavItem {
   href: string;
@@ -193,7 +194,7 @@ function SignedInUser() {
           {user?.name ?? user?.email}
         </p>
         <p className="truncate text-xs text-sidebar-foreground/65">
-          {user?.role === "super_admin" ? "Super admin" : "Admin"}
+          {roleLabel(user?.role)}
         </p>
       </div>
       <Button

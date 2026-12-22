@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { ZohoPage } from "@/components/billing/zoho-page";
+import { ZohoOverviewPage } from "@/components/billing/zoho/zoho-pages";
 
 export const metadata: Metadata = { title: "Zoho Books" };
 
@@ -12,7 +12,7 @@ export default function Page() {
   // useSearchParams (Zoho's ?zoho=connected) needs a Suspense boundary
   return (
     <Suspense>
-      <ZohoPage />
+      <ZohoOverviewPage />
     </Suspense>
   );
 }
