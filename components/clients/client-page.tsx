@@ -51,6 +51,7 @@ import { ClientTeamCard } from "./team/client-team-card";
 import { ClientViewersCard } from "./team/client-viewers-card";
 import { ReportSettingsCard } from "./report-settings-card";
 import { TeamPhonesCard } from "./team-phones-card";
+import { WhatsappWalletCard } from "./whatsapp-wallet-card";
 import { ServicesCard } from "./services-card";
 
 const email = z
@@ -426,6 +427,7 @@ export function ClientPage() {
             </div>
             <div>
               {canSeeServices && <ServicesCard ndid={data.ndid} hotelName={data.hotelName} />}
+              <WhatsappWalletCard ndid={data.ndid} />
               <ClientActivity ndid={data.ndid} compact />
             </div>
           </div>

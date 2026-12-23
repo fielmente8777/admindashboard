@@ -55,6 +55,8 @@ export const AUDIT_ACTIONS = [
   { id: "credits.granted", label: "AI credits added" },
   { id: "credits.deducted", label: "AI credits removed" },
   { id: "credits.bulk_granted", label: "AI credits given in bulk" },
+  { id: "whatsapp.wallet_added", label: "WhatsApp balance added" },
+  { id: "whatsapp.wallet_removed", label: "WhatsApp balance taken" },
   { id: "credits.wallet_suspended", label: "AI suspended" },
   { id: "credits.wallet_resumed", label: "AI resumed" },
   { id: "credits.pricing_changed", label: "AI price changed" },

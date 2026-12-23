@@ -280,6 +280,17 @@ export function describeAction(entry: AuditEntry): string {
         ? `Added ${amount} AI credits to ${hotel}${why}`
         : `Removed ${amount} AI credits from ${hotel}${why}`;
     }
+    case "whatsapp.wallet_added":
+    case "whatsapp.wallet_removed": {
+      const hotel = String(entry.details?.hotelName ?? entry.targetId ?? "a client");
+      const amount = `₹${Number(entry.details?.amount ?? 0).toLocaleString("en-IN")}`;
+      const number = entry.details?.phone ? ` (${String(entry.details.phone)})` : "";
+      const why = entry.details?.reason ? `: ${String(entry.details.reason)}` : "";
+      const where = entry.details?.via === "dashboard" ? " from the dashboard" : "";
+      return entry.action === "whatsapp.wallet_added"
+        ? `Added ${amount} WhatsApp balance to ${hotel}${number}${where}${why}`
+        : `Took ${amount} WhatsApp balance from ${hotel}${number}${where}${why}`;
+    }
     case "credits.bulk_granted": {
       const granted = Array.isArray(entry.details?.granted) ? entry.details.granted.length : 0;
       return `Gave ${Number(entry.details?.amount ?? 0).toLocaleString("en-IN")} AI credits to ${granted} clients${

@@ -21,6 +21,11 @@ export const ADVANCED_PERMISSIONS = [
     hint: "Add or remove credits and suspend AI for their assigned clients",
   },
   {
+    id: "whatsapp.wallet",
+    label: "WhatsApp balance",
+    hint: "Add or take a client's WhatsApp balance, from here or from the client's dashboard",
+  },
+  {
     id: "credits.pricing",
     label: "AI pricing and OpenAI account",
     hint: "OpenAI pool and top-ups, model prices, recharge packages, credit settings",

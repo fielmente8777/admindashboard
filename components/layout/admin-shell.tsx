@@ -18,6 +18,7 @@ import {
   SearchCheck,
   Receipt,
   Smartphone,
+  Wallet,
   Sparkles,
   type LucideIcon,
   Users,
@@ -98,6 +99,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "AI credits",
     icon: Sparkles,
     permission: "credits.view",
+  },
+  {
+    href: "/whatsapp-balance",
+    label: "WhatsApp balance",
+    icon: Wallet,
+    permission: "clients.view",
   },
   {
     href: "/meta-pages",
