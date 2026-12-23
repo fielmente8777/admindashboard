@@ -52,6 +52,7 @@ export const ROLE_INFO: Record<AdminRole, RoleInfo> = {
       "subscriptions.manage",
       "credits.manage",
       "credits.pricing",
+      "whatsapp.wallet",
     ],
   },
   manager: {
@@ -67,6 +68,7 @@ export const ROLE_INFO: Record<AdminRole, RoleInfo> = {
       "clients.trash",
       "subscriptions.manage",
       "credits.manage",
+      "whatsapp.wallet",
       "billing.view",
       "meta_pages.manage",
       "google_ads.manage",
