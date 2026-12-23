@@ -7,6 +7,7 @@ export const AUDIT_ACTIONS = [
   { id: "team.saved_by_script", label: "Staff saved by script" },
   { id: "client.updated", label: "Client edited" },
   { id: "client.account_opened", label: "Client account opened" },
+  { id: "client.dashboard_action", label: "Action inside a client's dashboard" },
   { id: "client.deleted", label: "Client deleted" },
   { id: "client.archive_purged", label: "Client archive deleted" },
   { id: "client.service_changed", label: "Client service switched" },

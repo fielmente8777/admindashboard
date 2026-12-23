@@ -42,6 +42,8 @@ export const AI_SERVICES: { key: string; label: string; hint: string; defaultPri
   { key: "ai_agent_website_setup", label: "AI agent: website training", hint: "Per training run.", defaultPrice: "5" },
   { key: "whatsapp_ai_test", label: "WhatsApp agent test chats", hint: "Per reply in a test chat.", defaultPrice: "0.50" },
   { key: "instagram_ai_test", label: "Instagram agent test chats", hint: "Per reply in a test chat.", defaultPrice: "0.50" },
+  { key: "report_ai", label: "Report: AI summary", hint: "Per report with the summary and plan written by AI.", defaultPrice: "5" },
+  { key: "report_translate", label: "Report: translation", hint: "Per report translated into another language (only new sentences; repeats are free).", defaultPrice: "3" },
 ];
 
 const PRICE_PATTERN = /^\d{1,6}(\.\d{1,2})?$/;
