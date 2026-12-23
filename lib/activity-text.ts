@@ -103,6 +103,12 @@ export function describeAction(entry: AuditEntry): string {
       return "Asked for a sign-in code";
     case "client.account_opened":
       return `Opened the dashboard of ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")} as ${target}`;
+    case "client.dashboard_action": {
+      // what they did inside the hotel dashboard after opening it (the dashboard reports it)
+      const hotel = String(entry.details?.hotelName ?? entry.targetId ?? "a client");
+      const what = entry.details?.summary ?? entry.details?.label ?? "Made a change";
+      return `In ${hotel}'s dashboard: ${String(what)}`;
+    }
     case "subscription.paused":
     case "subscription.resumed":
     case "subscription.renewed":
