@@ -160,7 +160,8 @@ export interface Paged<T> {
 export interface SyncRun {
   id: string;
   customerId: string;
-  trigger: "manual" | "link" | "daily";
+  // open: the hotel opened its Google Ads page with data older than 6 hours
+  trigger: "manual" | "link" | "daily" | "open";
   requestedBy: { email: string | null; type: string };
   start: string;
   end: string;
