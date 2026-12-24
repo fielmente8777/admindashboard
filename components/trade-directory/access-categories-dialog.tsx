@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,6 +23,8 @@ export function AccessCategoriesDialog({
   mode,
   busy,
   askNote = false,
+  summary,
+  disabled = false,
   onSave,
   onClose,
 }: {
@@ -32,6 +34,10 @@ export function AccessCategoriesDialog({
   busy: boolean;
   /** access given without a request: ask who wanted it (kept with the access and in the activity log) */
   askNote?: boolean;
+  /** shown under the description, e.g. how many of the picked clients already have access */
+  summary?: ReactNode;
+  /** nothing to save (e.g. every picked client already has access) */
+  disabled?: boolean;
   onSave: (segments: Segment[] | null, note?: string) => void;
   onClose: () => void;
 }) {
@@ -62,6 +68,7 @@ export function AccessCategoriesDialog({
             Pick the kinds of contacts from Eazotel&apos;s directory they may browse and send campaigns to. Their own contacts are not affected.
           </DialogDescription>
         </DialogHeader>
+        {summary}
 
         <div role="radiogroup" aria-label="Categories" className="grid gap-2">
           {[
@@ -135,7 +142,7 @@ export function AccessCategoriesDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy || blocked}>
+          <Button onClick={save} disabled={busy || blocked || disabled}>
             {busy && <Loader2 className="animate-spin" aria-hidden />}
             {mode === "approve" ? "Approve" : "Save"}
           </Button>

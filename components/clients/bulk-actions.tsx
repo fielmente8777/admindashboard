@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BellRing, LoaderCircle, Pause, Play, Trash2, Undo2, X } from "lucide-react";
+import { BellRing, BookUser, LoaderCircle, Pause, Play, Trash2, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -19,6 +19,8 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { clientBulkApi, type BulkAction, type BulkResult } from "@/lib/api/clients-api";
 import { remindersApi } from "@/lib/api/reminders-api";
+
+import { BulkTradeAccess } from "./bulk-trade-access";
 
 type Action = BulkAction | "remind";
 
@@ -63,7 +65,9 @@ export function BulkActionBar({
   const canManageSubscriptions = useCan("subscriptions.manage");
   const canTrash = useCan("clients.trash");
   const canDelete = useCan("clients.delete");
+  const canTrade = useCan("trade_directory.manage");
   const [action, setAction] = useState<Action | null>(null);
+  const [tradeOpen, setTradeOpen] = useState(false);
 
   if (selected.length === 0) return null;
   const buttons: { action: Action; icon: typeof Pause; show: boolean; destructive?: boolean }[] =
@@ -103,6 +107,12 @@ export function BulkActionBar({
               {WORDS[a].verb}
             </Button>
           ))}
+        {view === "clients" && canTrade && (
+          <Button size="sm" variant="outline" onClick={() => setTradeOpen(true)}>
+            <BookUser data-icon="inline-start" aria-hidden />
+            Give trade data
+          </Button>
+        )}
         <Button size="sm" variant="ghost" className="ml-auto" onClick={onClear}>
           <X data-icon="inline-start" aria-hidden />
           Clear
@@ -116,6 +126,9 @@ export function BulkActionBar({
           onClose={() => setAction(null)}
           onDone={onClear}
         />
+      )}
+      {tradeOpen && (
+        <BulkTradeAccess ndids={selected} names={names} onClose={() => setTradeOpen(false)} onDone={onClear} />
       )}
     </>
   );
