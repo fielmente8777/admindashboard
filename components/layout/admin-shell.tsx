@@ -2,26 +2,27 @@
 
 import {
   Activity,
-  ChartNoAxesCombined,
   Archive,
   BookUser,
   Building2,
+  ChartNoAxesCombined,
   ClipboardList,
   ConciergeBell,
   CreditCard,
   Images,
+  IndianRupee,
   LayoutDashboard,
   LogOut,
   MailCheck,
   Megaphone,
   Package,
-  SearchCheck,
   Receipt,
+  SearchCheck,
   Smartphone,
-  Wallet,
   Sparkles,
-  type LucideIcon,
   Users,
+  Wallet,
+  type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -104,6 +105,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/whatsapp-balance",
     label: "WhatsApp balance",
     icon: Wallet,
+    permission: "clients.view",
+  },
+  {
+    href: "/whatsapp-prices",
+    label: "WhatsApp prices",
+    icon: IndianRupee,
     permission: "clients.view",
   },
   {

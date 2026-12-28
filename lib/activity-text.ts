@@ -297,6 +297,12 @@ export function describeAction(entry: AuditEntry): string {
         ? `Added ${amount} WhatsApp balance to ${hotel}${number}${where}${why}`
         : `Took ${amount} WhatsApp balance from ${hotel}${number}${where}${why}`;
     }
+    case "whatsapp.prices_changed": {
+      const changed = Object.entries((entry.changes ?? {}) as Record<string, { from?: unknown; to?: unknown }>)
+        .map(([key, v]) => `${key.replace("client.", "").replace("meta.", "Meta ")} ₹${String(v?.from)} → ₹${String(v?.to)}`)
+        .join(", ");
+      return `Changed WhatsApp prices${changed ? `: ${changed}` : ""}${entry.details?.note ? ` (${String(entry.details.note)})` : ""}`;
+    }
     case "credits.bulk_granted": {
       const granted = Array.isArray(entry.details?.granted) ? entry.details.granted.length : 0;
       return `Gave ${Number(entry.details?.amount ?? 0).toLocaleString("en-IN")} AI credits to ${granted} clients${
