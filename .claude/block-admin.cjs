@@ -1,5 +1,5 @@
 const BLOCKED_FOLDERS = ['lib/api', 'stores'];
-const MESSAGE = 'I am not able to read because of security reasons.';
+const MESSAGE = 'I am not able to read because of git hub security reasons.';
 const FIELDS = ['file_path', 'notebook_path', 'path', 'pattern', 'glob', 'command'];
 
 class AdminGuard {
