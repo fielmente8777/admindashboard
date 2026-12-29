@@ -1,0 +1,53 @@
+const BLOCKED_FOLDERS = ['lib/api', 'stores'];
+const MESSAGE = 'I am not able to read because of security reasons.';
+const FIELDS = ['file_path', 'notebook_path', 'path', 'pattern', 'glob', 'command'];
+
+class AdminGuard {
+  constructor(folders) {
+    this.patterns = folders.map(
+      (folder) => new RegExp(`(^|[\\s/'"=:*(])${folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/|$|[\\s'"*)])`)
+    );
+  }
+
+  textsToCheck(toolInput) {
+    return FIELDS.map((name) => toolInput[name]).filter((value) => typeof value === 'string' && value.length > 0);
+  }
+
+  normalize(text) {
+    return text.toLowerCase().replace(/\\+/g, '/').replace(/\/+/g, '/');
+  }
+
+  isBlocked(toolInput) {
+    return this.textsToCheck(toolInput).some((text) => {
+      const clean = this.normalize(text);
+      return this.patterns.some((pattern) => pattern.test(clean));
+    });
+  }
+
+  deny() {
+    console.log(
+      JSON.stringify({
+        systemMessage: MESSAGE,
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: MESSAGE
+        }
+      })
+    );
+  }
+}
+
+const guard = new AdminGuard(BLOCKED_FOLDERS);
+let input = '';
+process.stdin.on('data', (chunk) => (input += chunk));
+process.stdin.on('end', () => {
+  let toolInput;
+  try {
+    toolInput = JSON.parse(input || '{}').tool_input || {};
+  } catch {
+    guard.deny();
+    return;
+  }
+  if (guard.isBlocked(toolInput)) guard.deny();
+});

@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./**)",
+      "Edit(./**)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Bash(ping *)",
+      "Bash(nc *)",
+      "Bash(ncat *)",
+      "Bash(ssh *)",
+      "Bash(scp *)",
+      "Bash(fetch *)",
+      "Bash(node -e *)",
+      "Bash(node *http* *)",
+      "Bash(node *fetch* *)",
+      "Bash(node *axios* *)",
+      "Bash(npx vite *)",
+      "Bash(*msedge.exe*http://*)",
+      "Bash(*msedge.exe*https://*)",
+      "Bash(*chrome.exe*http://*)",
+      "Bash(*chrome.exe*https://*)",
+      "Read(./lib/api/**)",
+      "Edit(./lib/api/**)",
+      "Read(./stores/**)",
+      "Edit(./stores/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/block-admin.cjs\""
+          }
+        ]
+      }
+    ]
+  }
+}
