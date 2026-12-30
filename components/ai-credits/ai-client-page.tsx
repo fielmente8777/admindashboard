@@ -1,7 +1,7 @@
 "use client";
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CirclePause, CirclePlay, Coins, Hourglass, LoaderCircle, MinusCircle, PlusCircle, ShoppingCart, Sparkles } from "lucide-react";
+import { ArrowLeft, CirclePause, CirclePlay, Coins, Hourglass, Link2, LoaderCircle, MinusCircle, PlusCircle, ShoppingCart, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -22,7 +22,9 @@ import { aiCreditsApi, credits, requestKey, usd, type AiClientDetail, type Usage
 import { formatDateTime } from "@/lib/format";
 
 import { AiCreditsNav, LevelBadge, NoCreditsAccess } from "./ai-credits-nav";
+import { AiPaymentLinksPage } from "./ai-payment-links-page";
 import { LeadUsageCard } from "./lead-usage-card";
+import { PaymentLinkDialog } from "./payment-link-dialog";
 
 const TYPE_LABEL = { purchase: "Recharge", usage: "AI usage", adjustment: "Staff change" } as const;
 
@@ -32,6 +34,7 @@ export function AiClientPage() {
   const canManage = useCan("credits.manage");
   const [adjusting, setAdjusting] = useState<"add" | "deduct" | null>(null);
   const [statusChange, setStatusChange] = useState<WalletStatus | null>(null);
+  const [linking, setLinking] = useState(false);
 
   const client = useQuery({
     queryKey: ["ai-credits", "client", ndid],
@@ -55,7 +58,10 @@ export function AiClientPage() {
         action={
           c && canManage ? (
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => setAdjusting("add")}>
+              <Button onClick={() => setLinking(true)} disabled={suspended}>
+                <Link2 className="size-4" aria-hidden /> Payment link
+              </Button>
+              <Button variant="outline" onClick={() => setAdjusting("add")}>
                 <PlusCircle className="size-4" aria-hidden /> Add credits
               </Button>
               <Button variant="outline" onClick={() => setAdjusting("deduct")}>
@@ -109,12 +115,22 @@ export function AiClientPage() {
 
           <LeadUsageCard ndid={ndid} />
 
+          {canManage && (
+            <section aria-labelledby="links-heading">
+              <h2 id="links-heading" className="text-sm font-semibold text-muted-foreground">
+                Payment links
+              </h2>
+              <AiPaymentLinksPage ndid={ndid} />
+            </section>
+          )}
+
           <Ledger ndid={ndid} />
         </div>
       )}
 
       {c && adjusting && <AdjustDialog client={c} direction={adjusting} onClose={() => setAdjusting(null)} />}
       {c && statusChange && <StatusDialog client={c} status={statusChange} onClose={() => setStatusChange(null)} />}
+      {c && linking && <PaymentLinkDialog ndid={c.ndid} hotelName={c.hotelName} onClose={() => setLinking(false)} />}
     </>
   );
 }

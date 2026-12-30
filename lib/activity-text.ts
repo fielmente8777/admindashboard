@@ -328,6 +328,19 @@ export function describeAction(entry: AuditEntry): string {
       return `Recorded an OpenAI top-up of $${Number(entry.details?.amountUsd ?? 0).toFixed(2)}`;
     case "credits.openai_topup_edited":
       return "Corrected an OpenAI top-up";
+    case "credits.payment_link_created": {
+      const total = Number(entry.details?.totalPaise ?? 0) / 100;
+      return `Made an AI wallet payment link for ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}: ${String(
+        entry.details?.packageName ?? "",
+      )}, ₹${total.toLocaleString("en-IN")} with GST`;
+    }
+    case "credits.payment_link_sent": {
+      const sent = Array.isArray(entry.details?.sent) ? (entry.details.sent as string[]) : [];
+      const how = entry.details?.channel === "whatsapp" ? "WhatsApp" : "email";
+      return `Sent an AI wallet payment link by ${how}${sent.length ? ` to ${sent.join(", ")}` : " (not delivered)"}`;
+    }
+    case "credits.payment_link_cancelled":
+      return `Cancelled an AI wallet payment link for ${String(entry.details?.hotelName ?? entry.targetId ?? "a client")}`;
     case "trade_directory.partner_added":
       return `Added a Trade Directory contact (${String(entry.details?.result ?? "inserted")})`;
     case "trade_directory.partner_edited":

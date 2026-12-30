@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { aiCreditsApi, usd, utcDay, type FailureRow, type OpenAiUsage } from "@/lib/api/ai-credits-api";
+import { aiCreditsApi, inr, usd, utcDay, type FailureRow, type OpenAiUsage, type ServiceUsageRow } from "@/lib/api/ai-credits-api";
 import { formatDateTime } from "@/lib/format";
 
 import { AiCreditsNav, NoCreditsAccess } from "./ai-credits-nav";
@@ -235,8 +235,9 @@ export function AiUsagePage() {
             <CardHeader>
               <CardTitle>Where Eazotel uses AI</CardTitle>
               <CardDescription>
-                Each feature, the provider and model it called, from Eazotel&apos;s own records (OpenAI, Anthropic, Sarvam,
-                Groq…). Cost is what Eazotel could price; OpenAI&apos;s bill above is the real spend.
+                Each feature, the provider and model it called (OpenAI, Anthropic, Sarvam, Groq…). Cost is the real cost
+                to us: for OpenAI, each row&apos;s share of OpenAI&apos;s daily bill by tokens
+                {u.rates ? `, in ₹ at ₹${u.rates.usdInrRate}/$${u.rates.rateAssumed ? " (a typical rate: set yours on the Profit tab)" : ""}` : ""}.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -250,7 +251,7 @@ export function AiUsagePage() {
                       <TableHead className="text-right">Calls</TableHead>
                       <TableHead className="text-right">Failed</TableHead>
                       <TableHead className="text-right">Tokens in / out</TableHead>
-                      <TableHead className="text-right">Cost</TableHead>
+                      <TableHead className="text-right">Cost to us</TableHead>
                       <TableHead>Last call</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -270,7 +271,9 @@ export function AiUsagePage() {
                         <TableCell className="text-right tabular-nums">
                           {compact.format(s.inputTokens)} / {compact.format(s.outputTokens)}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">{usd(s.costUsd)}</TableCell>
+                        <TableCell className="text-right">
+                          <RealCost row={s} />
+                        </TableCell>
                         <TableCell className="text-sm">{formatDateTime(s.lastAt)}</TableCell>
                       </TableRow>
                     ))}
@@ -403,7 +406,36 @@ export function AiUsagePage() {
   );
 }
 
-function Notice({ children }: { children: React.ReactNode }) {
+const SOURCE_HINT = {
+  bill: "share of OpenAI's bill",
+  estimate: "estimate: bill not synced yet",
+  price: "Eazotel's own price",
+  none: "",
+} as const;
+
+/** The row's real cost in ₹ with $ under it, and where the number comes from. */
+function RealCost({ row }: { row: ServiceUsageRow }) {
+  const source = row.costSource ?? (row.costUsd > 0 ? "price" : "none");
+  const dollars = row.realCostUsd ?? row.costUsd;
+  if (source === "none") return <span className="text-xs text-muted-foreground">Not priced</span>;
+  return (
+    <span className="inline-flex flex-col items-end leading-tight" title={SOURCE_HINT[source]}>
+      {row.realCostInr !== undefined ? (
+        <>
+          <span className="tabular-nums">{inr(row.realCostInr, 0)}</span>
+          <span className="text-[11px] text-muted-foreground tabular-nums">{usd(dollars, dollars > 0 && dollars < 1 ? 3 : 2)}</span>
+        </>
+      ) : (
+        <span className="tabular-nums">{usd(dollars)}</span>
+      )}
+      <span className={source === "estimate" || row.estimated ? "text-[11px] text-amber-700" : "text-[11px] text-muted-foreground"}>
+        {row.estimated && source === "bill" ? "partly estimated" : SOURCE_HINT[source]}
+      </span>
+    </span>
+  );
+}
+
+export function Notice({ children }: { children: React.ReactNode }) {
   return (
     <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> <span>{children}</span>
@@ -411,15 +443,15 @@ function Notice({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
+export function Empty({ children }: { children: React.ReactNode }) {
   return <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
-const dayLabel = (date: string) =>
+export const dayLabel = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** A round top for the y-axis: 1, 2 or 5 × a power of ten. */
-function niceCeil(n: number): number {
+export function niceCeil(n: number): number {
   if (n <= 0) return 1;
   const p = 10 ** Math.floor(Math.log10(n));
   return [1, 2, 5, 10].map((m) => m * p).find((v) => v >= n)!;
@@ -551,7 +583,7 @@ function RequestsChart({ usage }: { usage: OpenAiUsage }) {
   );
 }
 
-function ChartFrame({
+export function ChartFrame({
   top,
   middle,
   bottom,
@@ -586,7 +618,7 @@ function ChartFrame({
   );
 }
 
-function Column({
+export function Column({
   index,
   active,
   setActive,
@@ -622,7 +654,7 @@ function Column({
   );
 }
 
-function DayTable({ rows, label }: { rows: { date: string; value: string }[]; label: string }) {
+export function DayTable({ rows, label }: { rows: { date: string; value: string }[]; label: string }) {
   return (
     <table className="w-full text-sm">
       <thead>

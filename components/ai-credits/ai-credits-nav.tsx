@@ -12,6 +12,9 @@ import { LEVEL_LABEL, type WalletLevel, type WalletStatus } from "@/lib/api/ai-c
 const TABS = [
   { href: "/ai-credits", label: "Clients", permission: "credits.view" },
   { href: "/ai-credits/overview", label: "Overview", permission: "credits.pricing" },
+  { href: "/ai-credits/profit", label: "Profit", permission: "credits.pricing" },
+  { href: "/ai-credits/adoption", label: "Adoption", permission: "credits.pricing" },
+  { href: "/ai-credits/payment-links", label: "Payment links", permission: "credits.manage" },
   { href: "/ai-credits/usage", label: "Usage", permission: "credits.pricing" },
   { href: "/ai-credits/openai", label: "OpenAI account", permission: "credits.pricing" },
   { href: "/ai-credits/pricing", label: "Pricing & packages", permission: "credits.pricing" },
@@ -23,7 +26,10 @@ const TABS = [
 export function AiCreditsNav() {
   const pathname = usePathname();
   const canPricing = useCan("credits.pricing");
-  const tabs = TABS.filter((t) => t.permission === "credits.view" || canPricing);
+  const canManage = useCan("credits.manage");
+  const tabs = TABS.filter(
+    (t) => t.permission === "credits.view" || (t.permission === "credits.manage" ? canManage : canPricing),
+  );
   if (tabs.length < 2) return null;
   return (
     <nav aria-label="AI credits sections" className="mb-6 flex gap-1 overflow-x-auto border-b">

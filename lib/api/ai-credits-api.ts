@@ -149,6 +149,8 @@ export interface PoolSettings {
   alertWhatsappTemplate: { name: string; language: string };
   usdInrRate: number | null;
   usdInrRateUpdatedAt: string | null;
+  /** YYYY-MM-DD (UTC) hotels started paying for AI; before it is the free trial. null = still free */
+  chargingFrom: string | null;
   updatedBy: string | null;
 }
 
@@ -166,6 +168,253 @@ export interface CreditSettings {
   servicePrices: Record<string, number>;
   /** Display only: AI tokens shown per ₹1 on the hotels' recharge packages. */
   tokensPerRupee: number;
+  /** flat: the price per use above. cost_plus: what the AI cost us × marginMultiplier. */
+  pricingMode: PricingMode;
+  /** ₹ the hotel pays per ₹ the AI costs us (1.5 = we pay ₹100, the hotel pays ₹150). */
+  marginMultiplier: number;
+  /** ₹ per US dollar, to charge USD model prices in ₹. */
+  usdInrRate: number | null;
+}
+
+export type PricingMode = "flat" | "cost_plus";
+
+// ── profit, adoption and payment links ──────────────────────────────────────────────────
+
+/** Where a cost came from: OpenAI's bill (shared by tokens), an estimate before the bill syncs, gian's price, or nothing. */
+export type CostSource = "bill" | "estimate" | "price" | "none";
+/** free: before the day charging started (or no day set); charging: from that day on */
+export type ChargePhase = "free" | "charging";
+
+/** The ₹ per $ and charging settings a view was worked out with. */
+export interface InsightRates {
+  usdInrRate: number;
+  /** no ₹ per $ set in the console: a typical rate was used */
+  rateAssumed: boolean;
+  rateUpdatedAt: string | null;
+  pricingMode: PricingMode;
+  marginMultiplier: number;
+  /** YYYY-MM-DD (UTC) hotels started paying for AI; null = AI still free */
+  chargingFrom: string | null;
+}
+
+export interface ProfitRow {
+  charged: number;
+  cost: number;
+  costUsd: number;
+  profit: number;
+  marginPct: number | null;
+  /** cost × margin: what this use is worth at the console's margin */
+  atMargin: number;
+  uses: number;
+  calls: number;
+  failed: number;
+  tokens: number;
+}
+
+export interface PhaseRow extends ProfitRow {
+  phase: ChargePhase;
+  from: string;
+  to: string;
+  clients: number;
+}
+
+export interface MonthRow {
+  month: string;
+  phase: ChargePhase | "mixed";
+  cost: number;
+  costUsd: number;
+  charged: number;
+  profit: number;
+  atMargin: number;
+  uses: number;
+  calls: number;
+  clients: number;
+}
+
+export interface DayRow {
+  date: string;
+  phase: ChargePhase;
+  cost: number;
+  costUsd: number;
+  charged: number;
+  calls: number;
+}
+
+export interface ServiceProfit extends ProfitRow {
+  service: string;
+  clients: number;
+}
+
+export interface ModelUse {
+  service: string;
+  provider: string;
+  model: string;
+  calls: number;
+  failed: number;
+  inputTokens: number;
+  outputTokens: number;
+  cost: number;
+  costUsd: number;
+  source: CostSource;
+  estimated: boolean;
+  lastAt: string | null;
+}
+
+export interface ClientProfit extends ProfitRow {
+  ndid: string;
+  hotelName: string | null;
+  paid: number;
+  freeCredits: number;
+  /** AI cost while AI was free */
+  freeCost: number;
+  /** charged − cost while charging; null when no day of the period was charging */
+  chargingProfit: number | null;
+}
+
+export interface ProfitView extends InsightRates {
+  days: number;
+  from: string;
+  to: string;
+  totals: ProfitRow & {
+    paid: number;
+    gstCollected: number;
+    recharges: number;
+    freeCredits: number;
+    billed: number;
+    billedUsd: number;
+    otherProviders: number;
+    estimated: number;
+    unattributed: number;
+    clients: number;
+  };
+  phases: { free: PhaseRow | null; charging: PhaseRow | null };
+  clients: ClientProfit[];
+  services: ServiceProfit[];
+  packages: { packageName: string; count: number; paid: number; credits: number }[];
+  daily: DayRow[];
+  monthly: MonthRow[];
+}
+
+/** One client's AI use, for the client panel. */
+export interface ClientInsight extends InsightRates {
+  ndid: string;
+  hotelName: string | null;
+  days: number;
+  from: string;
+  to: string;
+  totals: ProfitRow & {
+    inputTokens: number;
+    outputTokens: number;
+    paid: number;
+    freeCredits: number;
+    recharges: number;
+    estimated: number;
+  };
+  phases: { free: PhaseRow | null; charging: PhaseRow | null };
+  services: ServiceProfit[];
+  models: ModelUse[];
+  daily: DayRow[];
+  monthly: MonthRow[];
+  firstAt: string | null;
+  lastAt: string | null;
+}
+
+export interface AdoptionView extends InsightRates {
+  days: number;
+  from: string;
+  to: string;
+  totals: {
+    clients: number;
+    usingAi: number;
+    adoptionPct: number | null;
+    active7: number;
+    newInPeriod: number;
+    paying: number;
+    calls: number;
+    failed: number;
+    cost: number;
+    costUsd: number;
+    charged: number;
+  };
+  features: {
+    service: string;
+    clients: number;
+    calls: number;
+    failed: number;
+    cost: number;
+    costUsd: number;
+    charged: number;
+    lastAt: string | null;
+  }[];
+  clients: {
+    ndid: string;
+    hotelName: string | null;
+    services: string[];
+    calls: number;
+    failed: number;
+    tokens: number;
+    cost: number;
+    costUsd: number;
+    charged: number;
+    atMargin: number;
+    firstAt: string | null;
+    lastAt: string | null;
+  }[];
+  daily: { date: string; clients: number; calls: number }[];
+}
+
+export interface ModelRate {
+  model: string;
+  /** the model names gian logs and prices by */
+  names: string[];
+  billedUsd: number;
+  tokens: number;
+  calls: number;
+  /** what OpenAI really charged, USD per 1M tokens (bill ÷ tokens) */
+  usdPer1M: number | null;
+}
+
+export type PaymentLinkStatus = "created" | "paid" | "expired" | "cancelled";
+export type PaymentLinkChannel = "email" | "whatsapp";
+
+export interface PaymentLink {
+  id: string;
+  linkId: string;
+  ndid: string;
+  hotelName: string | null;
+  url: string;
+  status: PaymentLinkStatus;
+  packageId: string | null;
+  packageName: string;
+  credits: number;
+  taxablePaise: number;
+  gstPercent: number;
+  gstPaise: number;
+  totalPaise: number;
+  currency: string;
+  note: string | null;
+  expiresAt: string;
+  createdBy: string;
+  createdAt: string;
+  paidAt: string | null;
+  paymentId: string | null;
+  sends: { channel: PaymentLinkChannel; to: string; at: string; ok: boolean; error: string | null; by: string }[];
+}
+
+export interface PaymentLinkPage {
+  items: PaymentLink[];
+  nextCursor: string | null;
+  /** Razorpay keys are set on the server */
+  configured: boolean;
+  /** WhatsApp from Eazotel's number works on the server */
+  whatsappReady: boolean;
+}
+
+export interface SendResult {
+  channel: PaymentLinkChannel;
+  to: string;
+  ok: boolean;
+  error: string | null;
 }
 
 export interface Overview {
@@ -242,7 +491,13 @@ export interface ServiceUsageRow {
   failed: number;
   inputTokens: number;
   outputTokens: number;
+  /** gian's price table (most models have none) */
   costUsd: number;
+  /** the row's share of OpenAI's real bill (or gian's price for other providers) */
+  realCostUsd?: number;
+  realCostInr?: number;
+  costSource?: CostSource;
+  estimated?: boolean;
   lastAt: string;
 }
 
@@ -296,6 +551,8 @@ export interface OpenAiUsage {
   projects: { id: string; name: string; status: string; spendUsd: number; requests: number }[];
   services: ServiceUsageRow[];
   failures: FailureRow[];
+  /** the ₹ rate the real costs were worked out with; null when that part could not be read */
+  rates?: InsightRates | null;
 }
 
 export interface PricingRow {
@@ -331,6 +588,8 @@ export type PricingInput = Pick<
 export interface PricingList {
   items: PricingRow[];
   salePerCreditInr: { min: number; max: number } | null;
+  /** what OpenAI really charged per model over the last 30 days */
+  realRates: ModelRate[];
   appliesWithinSeconds: number;
 }
 
@@ -411,7 +670,42 @@ export class AiCreditsApi {
     return this.client.post("/admin/ai-credits/clients/bulk-grant", body);
   }
 
+  // payment links (credits.manage)
+  paymentLinks(q: { ndid?: string; status?: PaymentLinkStatus; before?: string; limit?: number } = {}): Promise<PaymentLinkPage> {
+    return this.client.get(`/admin/ai-credits/payment-links${qs(q)}`);
+  }
+  linkContacts(ndid: string): Promise<{ hotelName: string | null; emails: string[]; phones: string[] }> {
+    return this.client.get(`/admin/ai-credits/clients/${encodeURIComponent(ndid)}/link-contacts`);
+  }
+  createPaymentLink(body: {
+    ndid: string;
+    packageId?: string;
+    amount?: number;
+    expiresInDays: number;
+    note?: string;
+  }): Promise<PaymentLink> {
+    return this.client.post("/admin/ai-credits/payment-links", body);
+  }
+  sendPaymentLink(id: string, body: { channel: PaymentLinkChannel; to: string[] }): Promise<{ results: SendResult[]; link: PaymentLink }> {
+    return this.client.post(`/admin/ai-credits/payment-links/${encodeURIComponent(id)}/send`, body);
+  }
+  refreshPaymentLink(id: string): Promise<PaymentLink> {
+    return this.client.post(`/admin/ai-credits/payment-links/${encodeURIComponent(id)}/refresh`, {});
+  }
+  cancelPaymentLink(id: string): Promise<PaymentLink> {
+    return this.client.post(`/admin/ai-credits/payment-links/${encodeURIComponent(id)}/cancel`, {});
+  }
+
   // credits.pricing
+  profit(days: number): Promise<ProfitView> {
+    return this.client.get(`/admin/ai-credits/profit${qs({ days })}`);
+  }
+  clientInsight(ndid: string, days: number): Promise<ClientInsight> {
+    return this.client.get(`/admin/ai-credits/clients/${encodeURIComponent(ndid)}/insight${qs({ days })}`);
+  }
+  adoption(days: number): Promise<AdoptionView> {
+    return this.client.get(`/admin/ai-credits/adoption${qs({ days })}`);
+  }
   overview(): Promise<Overview> {
     return this.client.get("/admin/ai-credits/overview");
   }
@@ -487,9 +781,9 @@ export function inr(n: number | null | undefined, digits = 2): string {
   return n.toLocaleString("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-/** "2026-11-11" → "11 Nov 2026" (UTC day, as OpenAI counts it). */
+/** "2026-11-11" (or a full ISO time) → "11 Nov 2026" (UTC day, as OpenAI counts it). */
 export function utcDay(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return new Date(`${date.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 export const LEVEL_LABEL: Record<WalletLevel, string> = {

@@ -17,7 +17,9 @@ import { formatDateTime } from "@/lib/format";
 import { AiCreditsNav, NoCreditsAccess } from "./ai-credits-nav";
 import { ChargingSwitch } from "./charging-switch";
 
-type NumericSetting = Exclude<keyof CreditSettings, "enabled" | "servicePrices">;
+// how hotels are charged (mode, margin, ₹ per $) is set on Pricing & packages, not here
+const PRICING_KEYS = ["pricingMode", "marginMultiplier", "usdInrRate"] as const;
+type NumericSetting = Exclude<keyof CreditSettings, "enabled" | "servicePrices" | (typeof PRICING_KEYS)[number]>;
 
 // gian's AI services and the price each costs when no price is set here. Every AI use is
 // charged (owner, 2026-12-18): nothing is free. Keep `defaultPrice` in step with gian
@@ -140,11 +142,17 @@ function SettingsForm({ initial }: { initial: AiSettings }) {
       // the on/off switch saves on its own; never resend it from this form
       const changedCredits = Object.fromEntries(
         Object.entries(creditsForm).filter(
-          ([k, v]) => k !== "enabled" && k !== "servicePrices" && initial.credits[k as keyof CreditSettings] !== v,
+          ([k, v]) =>
+            k !== "enabled" &&
+            k !== "servicePrices" &&
+            !(PRICING_KEYS as readonly string[]).includes(k) &&
+            initial.credits[k as keyof CreditSettings] !== v,
         ),
       );
       // the whole list is sent when any price changed (the server replaces it)
       if (!sameMap(prices, initial.credits.servicePrices ?? {})) changedCredits.servicePrices = prices;
+      // one ₹ per $ everywhere: the charging copy follows the one set here
+      if (rate.trim() && Number(rate) !== initial.credits.usdInrRate) changedCredits.usdInrRate = Number(rate);
       return aiCreditsApi.saveSettings({
         ...(Object.keys(changedCredits).length ? { credits: changedCredits } : {}),
         pool: {
@@ -208,6 +216,12 @@ function SettingsForm({ initial }: { initial: AiSettings }) {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {initial.credits.pricingMode === "cost_plus" && (
+            <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+              Not used now: hotels are charged by cost + margin (Pricing &amp; packages). These prices apply again if you
+              switch back to a flat price per use.
+            </p>
+          )}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[...AI_SERVICES, ...unlisted.map((key) => ({ key, label: key, hint: "Saved earlier; not a known service.", defaultPrice: "" }))].map(
               ({ key, label, hint, defaultPrice }) => (
@@ -282,7 +296,7 @@ function SettingsForm({ initial }: { initial: AiSettings }) {
             <FieldLabel htmlFor="set-rate">USD → INR rate</FieldLabel>
             <Input id="set-rate" type="number" min={0} step="any" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="not set" />
             <FieldDescription>
-              For ₹ figures and margins only; never fetched live.
+              One rate for every ₹ figure, and for what hotels pay in cost + margin. Never fetched live.
               {initial.pool.usdInrRateUpdatedAt && ` Set ${formatDateTime(initial.pool.usdInrRateUpdatedAt)}.`}
             </FieldDescription>
           </Field>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 import { LoaderCircle, Pause, Pencil, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -29,6 +30,7 @@ import {
 import { BulkBar, RowCheckbox, SelectAllCheckbox, useSelection, type BulkAction } from "@/components/bulk/bulk";
 
 import { AiCreditsNav, NoCreditsAccess } from "./ai-credits-nav";
+import { ChargingModelCard, RealRatesCard } from "./charging-model-cards";
 
 /** Turn on / Turn off for rows with an active/inactive status. */
 function onOff<T extends { id: string; status: "active" | "inactive" }>(
@@ -68,11 +70,18 @@ function tokensText(tokens: number): string {
   return String(Math.round(tokens));
 }
 
-/** the tokens per ₹1 hotels see packages in (credit settings; display only) */
-function useTokensPerRupee(): number | null {
+/**
+ * The buying rate and margin from "What we pay and what hotels pay": a hotel paying ₹150 at ×1.5
+ * bought ₹100 of AI from us, so a package's cost to us is its wallet credit ÷ the margin.
+ */
+function useBuying(): { tokensPerRupee: number | null; margin: number | null } {
   const settings = useQuery({ queryKey: ["ai-credits", "settings"], queryFn: () => aiCreditsApi.settings() });
-  return settings.data?.credits.tokensPerRupee ?? null;
+  const m = settings.data?.credits.marginMultiplier;
+  return { tokensPerRupee: settings.data?.credits.tokensPerRupee ?? null, margin: m && m >= 1 ? m : null };
 }
+
+/** what a package costs us at the AI company: its wallet credit ÷ the margin */
+const packageCost = (walletRupees: number, margin: number | null) => (margin ? walletRupees / margin : null);
 
 /** "+₹100 (5%)" when a pack adds more to the wallet than its price; "—" otherwise */
 function bonusText(walletRupees: number, price: number): string {
@@ -87,7 +96,7 @@ export function AiPricingPage() {
   const [pack, setPack] = useState<CreditPackage | "new" | null>(null);
   const prices = useQuery({ queryKey: ["ai-credits", "pricing"], queryFn: () => aiCreditsApi.pricing(), enabled: canPricing });
   const packages = useQuery({ queryKey: ["ai-credits", "packages"], queryFn: () => aiCreditsApi.packages(), enabled: canPricing });
-  const tokensPerRupee = useTokensPerRupee();
+  const { tokensPerRupee, margin } = useBuying();
   const pickedPrices = useSelection<PricingRow>();
   const pickedPacks = useSelection<CreditPackage>();
 
@@ -98,6 +107,8 @@ export function AiPricingPage() {
       <PageHeader title="AI credits" description="Credits charged per call come from the model's price; what a hotel pays per credit comes from the packages." />
       <AiCreditsNav />
       <div className="space-y-6">
+        <ChargingModelCard />
+        {prices.data && <RealRatesCard rates={prices.data.realRates ?? []} rows={prices.data.items} />}
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
             <div>
@@ -198,7 +209,10 @@ export function AiPricingPage() {
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
             <div>
               <CardTitle>Recharge packages</CardTitle>
-              <CardDescription>What hotels can buy on their dashboard&apos;s AI wallet page (Razorpay).</CardDescription>
+              <CardDescription>
+                What hotels can buy on their dashboard&apos;s AI wallet page (Razorpay). Price = what the AI company charges us × the
+                margin{margin ? ` (× ${margin})` : ""}.
+              </CardDescription>
             </div>
             <Button onClick={() => setPack("new")}>
               <Plus className="size-4" aria-hidden /> Add package
@@ -230,7 +244,9 @@ export function AiPricingPage() {
                         />
                       </TableHead>
                       <TableHead>Package</TableHead>
-                      <TableHead className="text-right">Price before GST</TableHead>
+                      <TableHead className="text-right">We pay</TableHead>
+                      <TableHead className="text-right">Hotel pays (before GST)</TableHead>
+                      <TableHead className="text-right">Our profit</TableHead>
                       <TableHead className="text-right">Credit balance added</TableHead>
                       <TableHead className="text-right">Hotels see</TableHead>
                       <TableHead className="text-right">Bonus</TableHead>
@@ -258,10 +274,21 @@ export function AiPricingPage() {
                             </Badge>
                           )}
                         </TableCell>
+                        <TableCell className="text-right tabular-nums">{packageCost(p.credits, margin) === null ? "—" : inr(packageCost(p.credits, margin), 2)}</TableCell>
                         <TableCell className="text-right tabular-nums">{p.currency === "INR" ? inr(p.price, 0) : `${p.price} ${p.currency}`}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          <ProfitText price={p.price} cost={packageCost(p.credits, margin)} />
+                        </TableCell>
                         <TableCell className="text-right tabular-nums">{inr(p.credits, 0)}</TableCell>
                         <TableCell className="text-right tabular-nums">{tokensPerRupee ? `${tokensText(p.credits * tokensPerRupee)} tokens` : "—"}</TableCell>
-                        <TableCell className="text-right tabular-nums">{bonusText(p.credits, p.price)}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {bonusText(p.credits, p.price)}
+                          {p.credits > p.price * 1.5 && (
+                            <Badge className="ml-2 bg-amber-50 text-amber-800" title="The wallet gets far more than the hotel pays">
+                              gives {Math.round(p.credits / p.price)}× its price
+                            </Badge>
+                          )}
+                        </TableCell>
                         <TableCell>
                           <Button variant="ghost" size="icon" aria-label={`Edit ${p.name}`} onClick={() => setPack(p)}>
                             <Pencil className="size-4" aria-hidden />
@@ -382,6 +409,17 @@ function pick(row: PricingRow): PricingInput {
 
 const EMPTY_PACKAGE: PackageInput = { name: "", credits: 499, price: 499, currency: "INR", status: "active", popular: false, sortOrder: 0 };
 
+/** "₹50.00 (33%)" of what the hotel pays; red when the package sells below its cost */
+function ProfitText({ price, cost }: { price: number; cost: number | null }) {
+  if (cost === null || !(price > 0)) return <>—</>;
+  const profit = price - cost;
+  return (
+    <span className={profit < 0 ? "text-destructive" : undefined}>
+      {inr(profit, 2)} ({Math.round((profit / price) * 100)}%)
+    </span>
+  );
+}
+
 function PackageDialog({ pack, onClose }: { pack: CreditPackage | null; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<PackageInput>(() => {
@@ -389,10 +427,21 @@ function PackageDialog({ pack, onClose }: { pack: CreditPackage | null; onClose:
     const { name, credits: c, price, currency, status, popular, sortOrder } = pack;
     return { name, credits: c, price, currency, status, popular, sortOrder };
   });
-  const tokensPerRupee = useTokensPerRupee();
+  const { tokensPerRupee, margin } = useBuying();
   const set = <K extends keyof PackageInput>(key: K, value: PackageInput[K]) => setForm((f) => ({ ...f, [key]: value }));
   // the balance added follows the price while they are the same (no bonus)
   const setPrice = (price: number) => setForm((f) => ({ ...f, price, credits: f.credits === f.price ? price : f.credits }));
+  // "we pay ₹100" → the hotel pays ₹100 × the margin (whole rupees)
+  const [cost, setCostText] = useState(() => {
+    const c = packageCost(form.credits, margin);
+    return c === null ? "" : String(Math.round(c * 100) / 100);
+  });
+  const setCost = (text: string) => {
+    setCostText(text);
+    const value = Number(text);
+    if (margin && value > 0) setPrice(Math.max(1, Math.round(value * margin)));
+  };
+  const costNow = packageCost(form.credits, margin);
   const save = useMutation({
     mutationFn: () => (pack ? aiCreditsApi.updatePackage(pack.id, form) : aiCreditsApi.createPackage(form)),
     onSuccess: () => {
@@ -423,10 +472,40 @@ function PackageDialog({ pack, onClose }: { pack: CreditPackage | null; onClose:
             <FieldLabel htmlFor="pack-name">Name</FieldLabel>
             <Input id="pack-name" value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={60} required />
           </Field>
+          <Field>
+            <FieldLabel htmlFor="pack-cost">We pay the AI company (₹)</FieldLabel>
+            <Input
+              id="pack-cost"
+              type="number"
+              min={0.01}
+              step="any"
+              value={cost}
+              onChange={(e) => setCost(e.target.value)}
+              disabled={!margin}
+              placeholder="100"
+            />
+            <FieldDescription>
+              {margin
+                ? `The hotel's price is this × ${margin} (the margin above). You can still change the price yourself.`
+                : "Set what the AI company charges and the margin in “What we pay and what hotels pay” first."}
+            </FieldDescription>
+          </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field>
-              <FieldLabel htmlFor="pack-price">Price before GST (₹)</FieldLabel>
-              <Input id="pack-price" type="number" min={1} step={1} value={form.price} onChange={(e) => setPrice(Number(e.target.value))} required />
+              <FieldLabel htmlFor="pack-price">Hotel pays, before GST (₹)</FieldLabel>
+              <Input
+                id="pack-price"
+                type="number"
+                min={1}
+                step={1}
+                value={form.price}
+                onChange={(e) => {
+                  const price = Number(e.target.value);
+                  setPrice(price);
+                  if (margin && price > 0) setCostText(String(Math.round((price / margin) * 100) / 100));
+                }}
+                required
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor="pack-credits">Credit balance added (₹)</FieldLabel>
@@ -444,6 +523,12 @@ function PackageDialog({ pack, onClose }: { pack: CreditPackage | null; onClose:
                 {tokensPerRupee ? `${tokensText(form.credits * tokensPerRupee)} AI tokens` : "the tokens"}
               </span>{" "}
               on the package, and its credit balance goes up by {inr(form.credits, 0)} (1 credit = ₹1).{" "}
+              {costNow !== null && (
+                <>
+                  We pay the AI company {inr(costNow, 2)}, so we keep{" "}
+                  <span className={cn("font-medium", form.price - costNow < 0 ? "text-destructive" : "text-foreground")}>{inr(form.price - costNow, 2)}</span>.{" "}
+                </>
+              )}
               {form.credits > form.price ? `Bonus: ${bonusText(form.credits, form.price)}.` : form.credits < form.price ? "Less than the price: the hotel gets less than it pays." : "No bonus."}
             </p>
           )}
